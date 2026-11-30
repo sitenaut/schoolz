@@ -66,6 +66,16 @@ def _no_real_geocoding(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_remembered_scraper():
+    """Which scraper last answered a site is remembered per process
+    (local_events/sources/scraper.py); a test must not inherit another's."""
+    from local_events.sources import scraper
+    scraper._LAST_GOOD.clear()
+    yield
+    scraper._LAST_GOOD.clear()
+
+
+@pytest.fixture(autouse=True)
 def _no_background_translation(monkeypatch):
     """A request queues missing translations for a background worker. Under
     pytest that worker would share the test's one connection with the request
