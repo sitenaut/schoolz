@@ -28,10 +28,13 @@ kill_timeout = 180
   # renders between 2026-11-05 and 11-06, Cherry Hill directories and
   # Hamilton Township's among them. 900 counted turned out to be about 515
   # real (p95 751 counted vs 431 real on 2026-11-30), so the budget now
-  # applies to real memory (PSS, each shared page counted once): 650 covers
-  # every page killed at 900 counted and leaves the app and kernel room in 1 GB.
+  # applies to real memory (PSS, each shared page counted once). 700 covers
+  # every page killed at 900 counted, and the nightly prerender of the
+  # /schools and /survey list pages, which peak at 584-597 real (824-841
+  # counted). The droplet and the Pi run two renders in 1.5 GB, so theirs is
+  # 650; here one render at a time leaves the app and the kernel room in 1 GB.
   RENDER_MEMORY_MEASURE = "pss"
-  RENDER_MAX_RSS_MB = "650"
+  RENDER_MAX_RSS_MB = "700"
   # The metrics server on :9464 listens dual-stack, so schoolz-scraper-metrics
   # can scrape it over Fly's IPv6-only private network (scraper/telemetry/).
   METRICS_ADDR = "::"
