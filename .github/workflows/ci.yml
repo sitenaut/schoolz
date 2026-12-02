@@ -71,6 +71,18 @@ jobs:
           mapfile -t files < <(git diff --name-only --relative --diff-filter=AMR "$BASE" HEAD -- '*.py')
           if [ ${#files[@]} -eq 0 ]; then echo "no Python files touched"; exit 0; fi
           ruff check --no-cache "${files[@]}"
+      - name: Type check, pyright basic (Python files this pull request touches)
+        # backend/pyrightconfig.json. Tests and migrations are left out there
+        # and here: tests run below, and migrations are write-once.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          mapfile -t files < <(git diff --name-only --relative --diff-filter=AMR "$BASE" HEAD -- '*.py' ':!tests/' ':!alembic/versions/')
+          if [ ${#files[@]} -eq 0 ]; then echo "no Python files to type-check"; exit 0; fi
+          pip install pyright==1.1.414
+          pyright "${files[@]}"
       - name: Alembic has a single head
         run: python scripts/check_alembic_single_head.py
       - name: Migrations only add (no drop or delete without a destructive-ok note)

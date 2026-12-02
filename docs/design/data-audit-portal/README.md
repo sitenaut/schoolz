@@ -1,5 +1,16 @@
 # Data Audit Portal — design mockups
 
+**Status:** built, with all five screens. Admins use `/admin/audit`
+(permissions `audit.view`, and `audit.manage` to see the internal wording,
+run a school's scans and mark a data point "not published"). The same grid,
+in district wording, is public at `/audit` with no account. Code:
+`backend/services/data_audit.py`, `backend/routers/data_audit.py`,
+`frontend/src/pages/audit/`. Where it differs from the rules below:
+hand-entered data has no confirmation date, so it counts as current while
+it's on file (before/after care is the exception: its row must be updated
+this school year); a newsletter is also stale when its newest issue is over
+21 days old, and a menu when there is none for the current week.
+
 Exported artboards from the Design canvas for the admin data audit. They are
 mockups: every status, count, school override and "why" note in them is
 hard-coded sample data, not real coverage. The real page computes those from

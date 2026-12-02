@@ -30,7 +30,10 @@ as its env var, so its reference is `op://<vault>/<NAME>/credential`.
 - **Add a secret:** create the item (`op item create --vault schoolz-local
   --category "API Credential" --title NAME 'credential[password]=…'`, or add it
   to an env file and re-run `scripts/op-import-env.py`, which skips existing
-  items), then add its line to `env.op/secrets.local.env`.
+  items), then add its line to `env.op/secrets.local.env`. A variable the
+  backend or scheduler reads also needs a line in that service's
+  `environment:` block in `docker-compose.yml`: only variables named there
+  reach the container.
 - **Prod / CI:** the vault is the master copy; Fly secrets and GitHub Actions
   secrets are still set from it by hand. Change a value in the vault first.
 - **Prod secrets need an approval** (`scripts/prod-secrets.sh`): no session, human
@@ -84,8 +87,8 @@ Shared, non-secret defaults.
 ```
 DATABASE_NAME=schoolz
 DATABASE_USER=schoolz
-PUBLIC_WEB_URL=http://localhost:5173   # prod: https://schoolz-web.fly.dev (or custom domain)
-PUBLIC_API_URL=http://localhost:8000   # prod: https://schoolz-api.fly.dev - used to build the Gmail OAuth redirect URI
+PUBLIC_WEB_URL=http://localhost:5173   # prod: https://schoolz.sitenaut.com (set in backend/fly.toml [env])
+PUBLIC_API_URL=http://localhost:8000   # prod: https://schoolz-api.sitenaut.com (same) - used to build the Gmail OAuth redirect URI
 # POSTGRES_HOST_PORT=5433              # optional, local only: host port for the Postgres container when 5432 is already taken (default 5432)
 ```
 
@@ -140,17 +143,19 @@ ADMIN_PASSWORD=<a real password, min 8 chars>
 # Shared secret between backend and the scraper service (any random string).
 SCRAPER_API_KEY=<any long random string>
 
-# Local events (/local) scrape JS-heavy sites through the billz Playwright
-# droplet first (stealth + extra waits), falling back to the scraper above.
+# Local events (/local) scrape JS-heavy sites through the shared
+# playwright-scraper droplet first (stealth + extra waits), falling back to the
+# scraper above; every other scan tries it second (backend/scraper_client.py).
 # The key is billz's RECIPE_SCRAPER_KEY. Leave it unset to use only the local
 # scraper; URL defaults to https://scraper-droplet.profitnaut.com.
 LOCAL_EVENTS_SCRAPER_KEY=
 LOCAL_EVENTS_SCRAPER_URL=
 
 # Gmail OAuth (for the email parser - "Connect Gmail" on /admin/email). NOT needed
-# for Smore newsletter scanning (/smore), which needs no Google credentials
-# at all. See notes/prod-checklist.md for how to create these in Google
-# Cloud Console; register <PUBLIC_API_URL>/gmail/callback as the redirect URI.
+# for Smore newsletter scanning (/admin/newsletters), which needs no Google
+# credentials at all. See README.md's "Gmail OAuth" step for how to create these
+# in Google Cloud Console; register <PUBLIC_API_URL>/gmail/callback as the
+# redirect URI.
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 # Encrypts stored Gmail tokens at rest (backend/crypto.py) and signs the Gmail
@@ -235,7 +240,7 @@ cp .env.example .env   # optional, for ad hoc `docker compose` without the wrapp
 ./scripts/compose-local.sh up --build
 ```
 
-## Observability (local: metrics only so far; prod: not yet enabled)
+## Observability (local: metrics only; prod: Grafana Cloud)
 
 Backend/scheduler push OpenTelemetry metrics via OTLP/HTTP. Locally, Alloy
 receives that OTLP push (`alloy/config.alloy`, port 4318) and forwards to
@@ -249,16 +254,21 @@ That sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318` plus
 `OTEL_TRACES_EXPORTER=none`/`OTEL_LOGS_EXPORTER=none` (no local Tempo/Loki-via-OTLP
 yet, so traces/logs aren't pushed locally — only metrics).
 
-Grafana: http://localhost:3001 (login `admin` / `env/secrets.local.env`'s
-`GRAFANA_PASSWORD`, or browse anonymously — anonymous admin access is enabled
+Grafana: http://localhost:3001 (login `admin` / `GRAFANA_PASSWORD` from the
+`schoolz-local` vault, or browse anonymously — anonymous admin access is enabled
 for local convenience only, never do this in prod). Datasources and a starter
 "schoolz backend overview" dashboard are auto-provisioned from `grafana/provisioning/`.
 
-**Prod (Grafana Cloud)**: endpoint/token already live in `env/secrets.prod.env`
-(`OTEL_EXPORTER_OTLP_ENDPOINT`, `SCHOOLZ_OTLP_TOKEN`) but not yet pushed to
-Fly via `fly secrets set` — that step, plus the Faro (RUM) frontend wiring,
-the `grafana_ro` read-only Postgres datasource, and Grafana dashboards/alerts,
-are tracked phase-by-phase in `docs/OBSERVABILITY_PLAN.md`.
+**Prod (Grafana Cloud)** is live: the API and scheduler export whenever
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set (`backend/telemetry.py`), with
+`OTEL_EXPORTER_OTLP_HEADERS` beside it (`backend/settings.py` wants both or
+neither), as Fly secrets on `schoolz-api` built from the vault items
+`OTEL_EXPORTER_OTLP_ENDPOINT`, `SCHOOLZ_OTLP_INSTANCE_ID` and
+`SCHOOLZ_OTLP_TOKEN` (the header format, `%20` included, is in
+`docs/OBSERVABILITY_PLAN.md` 2f). Faro RUM, the
+`grafana_ro` read-only Postgres datasource and the dashboards/alerts
+(`grafana/cloud-dashboards/`) are covered in the `observability` skill;
+`docs/OBSERVABILITY_PLAN.md` is the original plan.
 
 **Grafana sync** (`scripts/grafana_sync.py`, see `docs/RUNBOOK.md`) takes its
 credentials from the prod vault through `prod-secrets.sh`, with both
@@ -274,6 +284,8 @@ GRAFANA_CLOUDWATCH_ACCESS_KEY_ID=<optional; a read-only IAM user's key, never an
 GRAFANA_CLOUDWATCH_SECRET_ACCESS_KEY=
 GRAFANA_GA_SERVICE_ACCOUNT_FILE=env/<service-account-key>.json   # optional
 GRAFANA_GA_PROPERTY_ID=<numeric GA4 property id, not the G-... measurement id>
+ANTHROPIC_ADMIN_API_KEY=<optional; names workspaces and keys on the Cost dashboard>
+GRAFANA_PC2_WEBHOOK_TOKEN=<optional; the alert-triage webhook, grafana_sync.py:sync_triage>
 ```
 
 The Google Analytics pair makes a `schoolz-ga` datasource (the stack's Infinity
@@ -290,9 +302,10 @@ skipped, nothing else changes. The IAM user needs `cloudwatch:GetMetricData`,
 `tag:GetResources`.
 
 `scripts/compose-local.sh` sources `env/base.env`, `env/auth.local.env`,
-`env/db.local.env`, `env/frontend.local.env`, `env/secrets.local.env` (in that
-order — later files win) and then runs
-`docker compose -f docker-compose.yml -f docker-compose.local.yml`.
+`env/frontend.local.env` (in that order — later files win; with
+`SCHOOLZ_SECRETS=file`, then `env/db.local.env` and `env/secrets.local.env`)
+and then runs `docker compose -f docker-compose.yml -f docker-compose.local.yml`,
+under `op run --env-file env.op/secrets.local.env` unless secrets come from files.
 
 ## Running Alembic against an environment
 
