@@ -523,7 +523,7 @@ def cron_trigger(cron_expr: str, tz: ZoneInfo):
     A crontab restricting both the day of the month and the day of the week
     is refused (scheduler/cron.py:cron_problem): APScheduler can only AND them.
     """
-    from apscheduler.triggers.cron import CronTrigger
+    from apscheduler.triggers.cron import CronTrigger  # noqa: TID251 (this is the one place triggers are built)
 
     problem = cron_problem(cron_expr)
     if problem:

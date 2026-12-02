@@ -1,0 +1,60 @@
+rules:
+  - id: llm-tool-input-subscripted
+    message: >-
+      A tool schema's "required" isn't enforced, even with a forced
+      tool_choice: a missing key here raises KeyError and loses the whole
+      run. Read a model's tool call with tool_use.input.get(...), or through
+      services/tool_output.py (recover_spilled_input, object_list)
+      (.claude/skills/content-extraction/SKILL.md).
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/"
+      exclude:
+        - "/backend/tests/"
+    patterns:
+      - pattern: $BLOCK.input[$KEY]
+      - pattern-not-inside: $BLOCK.input[$KEY] = $VALUE
+
+  - id: llm-tool-item-subscripted-unchecked
+    message: >-
+      An item of a model's tool output is subscripted with no check that the
+      key is there: "required" isn't enforced, and one item without it
+      raises KeyError and drops every item of the run. Check it first
+      (`if not item.get("title"): record_parse_issue(...); continue`), or
+      read it with item.get(...) (.claude/skills/content-extraction/SKILL.md).
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/"
+      exclude:
+        - "/backend/tests/"
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $ITEMS, $DROPPED = object_list(...)
+              ...
+          - pattern-inside: |
+              $ITEMS, $DROPPED = object_list(...) if $COND else $OTHER
+              ...
+      - pattern-either:
+          - pattern-inside: |
+              for $ITEM in $ITEMS:
+                ...
+          - pattern-inside: |
+              for $I, $ITEM in enumerate($ITEMS):
+                ...
+      - pattern: $ITEM[$KEY]
+      - pattern-not-inside: $ITEM[$KEY] = $VALUE
+      # A check before the read: `if not item.get(k) ...: continue`, an
+      # enclosing `if item.get(k):`, or `item.get(k) and item[k]`.
+      - pattern-not-inside: |
+          if <... $ITEM.get($KEY) ...>:
+            ...
+          ...
+      - pattern-not-inside: |
+          if <... $ITEM.get($KEY) ...>:
+            ...
+      - pattern-not-inside: <... $ITEM.get($KEY) ...> and <... $ITEM[$KEY] ...>
