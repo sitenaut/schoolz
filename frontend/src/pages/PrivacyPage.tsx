@@ -26,7 +26,7 @@ export function PrivacyPage() {
         path="/privacy"
       />
       <h2>Privacy &amp; cookies</h2>
-      <p className="note">Last updated October 23, 2026.</p>
+      <p className="note">Last updated December 2, 2026.</p>
 
       <p>
         schoolz ("we", "us") helps parents and guardians in South Jersey keep up with their kids' schools, and
@@ -58,8 +58,13 @@ export function PrivacyPage() {
             <td>Your picked schools, and which are currently shown/hidden</td>
             <td>Your browser's local storage</td>
             <td>
-              So the Today/Calendar/Lunch pages remember your schools without needing an account. Never sent to us
-              or any third party — it stays on your device.
+              So the Today, Calendar, Lunch and Directory pages remember your schools without needing an account.
+              The list itself stays on your device, but those pages ask our server for what they show: Today for
+              each picked school, Lunch for the school on screen, Calendar for the whole list, and Directory for
+              their districts. Our server doesn't save the list, but the addresses of those requests name the
+              schools, and they reach our performance monitoring; Google Analytics is told the town, district and
+              type of your first school and which schools' Today cards were shown (see "Measurement" below). If you
+              fill in the survey, your picked schools are saved with it.
             </td>
           </tr>
           <tr>
@@ -68,7 +73,8 @@ export function PrivacyPage() {
             <td>
               So the page shows events near you. Your device's location is requested only if you press "Use my
               current location". The point is rounded to about half a mile and sent with the events request to
-              work out distances; we don't save it. An address or ZIP code you type is passed to the U.S. Census
+              work out distances; we don't save it in our database, but it's part of that request's address, which
+              reaches our performance monitoring (below). An address or ZIP code you type is passed to the U.S. Census
               Bureau and OpenStreetMap geocoders to find it on the map, and isn't saved by us either.
             </td>
           </tr>
@@ -86,7 +92,10 @@ export function PrivacyPage() {
               county name and, to list help closest first, a wide box around you (whole half-degrees of latitude
               and longitude, tens of miles across); your device measures the distances itself. What you type into Localz search is sent to us only to find matching listings - in the
               request body, never in the page address - and we don't save it. Localz pages never load Google
-              Analytics, and which listing you open is stripped from our performance data.
+              Analytics and never report their page views to it. If another schoolz page already loaded it earlier
+              in the same visit, though, using the assistant on a Localz page (opening it, sending a message) is
+              reported to Google with that page's address and title. Which listing you open is stripped from our
+              performance data.
             </td>
           </tr>
           <tr>
@@ -107,7 +116,10 @@ export function PrivacyPage() {
           <tr>
             <td>Light/dark theme choice, and your language</td>
             <td>Your browser's local storage</td>
-            <td>Remembers your display preferences between visits.</td>
+            <td>
+              Remembers your display preferences between visits. If you're signed in, your language is also saved
+              to your account, so it follows you to your other devices.
+            </td>
           </tr>
           <tr>
             <td>Login session</td>
@@ -120,7 +132,7 @@ export function PrivacyPage() {
         </tbody>
       </table>
 
-      <h4>Anonymous measurement</h4>
+      <h4>Measurement</h4>
       <table className="table" style={{ marginTop: 8 }}>
         <thead>
           <tr>
@@ -131,13 +143,20 @@ export function PrivacyPage() {
         </thead>
         <tbody>
           <tr>
-            <td>Anonymous performance &amp; error data (page load times, which pages are used, JS errors)</td>
+            <td>
+              Performance &amp; error data (page load times, which pages are used, JS errors, and the addresses of
+              the requests a page makes to our server)
+            </td>
             <td>Grafana Cloud, our monitoring provider</td>
             <td>
-              We collect anonymous performance and error data to make the site faster. It's tied to a random
-              per-visit session, never to your name, email, or children, and isn't shared with advertisers. Login
-              tokens, invite links, which Localz listing you opened, and other sensitive URL content are stripped
-              before anything is sent. Gradez, the page with your child's schoolwork, sends none.
+              We collect performance and error data to make the site faster. What your browser sends is tied to a
+              random per-visit session, never to your name, email, or children, and isn't shared with advertisers.
+              The request addresses in it name the schools you picked, what you search for on the Calendar, Local
+              events and Directory pages, and the rounded point Local events searches from. Our server's own record
+              of each request goes there too, with your account's number if you're signed in (never your name or
+              email). Login tokens, invite links, which Localz listing you opened, and other sensitive URL content
+              are stripped before your browser sends anything. Gradez, the page with your child's schoolwork, sends
+              nothing from your browser (our server still records its requests).
             </td>
           </tr>
           <tr>
@@ -148,23 +167,30 @@ export function PrivacyPage() {
               <strong>This is a running tally, not a record of you</strong> — we store one number per page, per
               day, per source, and nothing else. No id, no IP, no profile, no cookie, nothing that could be traced
               back to a person or linked between visits. If a link brings you here with a tracking code attached
-              (Facebook adds one), we read it once to label the visit "facebook" and then discard it — it's never
-              stored or sent on.
+              (Facebook adds one), we read it once to label the visit "facebook", and the tally keeps nothing else
+              of it. It does stay in the page's address, though, so it can go to Google Analytics with an event
+              (below) and appears in our web server's request log (see Fly.io under "Third parties").
             </td>
           </tr>
           <tr>
             <td>
-              Anonymous usage statistics from Google Analytics: which pages are viewed, device type (phone or
-              computer), approximate area, the town and school district of the schools you picked, which schools'
-              pages and Today cards were shown, and how you got here
+              Usage statistics from Google Analytics: which pages are viewed and which buttons are pressed (for
+              example opening the assistant, adding a date to your calendar, signing in), device type (phone or
+              computer), approximate area, how you got here, your language, whether you're signed in, how many
+              schools you picked (up to 5), the town, school district and school type of the first of them, and
+              which schools' pages and Today cards were shown
             </td>
             <td>A first-party analytics cookie, and Google Analytics</td>
             <td>
               So we can see which towns and districts actually use schoolz and which pages help, and so this project
-              can be shown to the districts it serves. Advertising features and Google signals are turned off, we
-              send Google no name, email, account or child information, and personal pages are reported only as
-              "account" or "children", never with anything on them. Localz pages and Gradez send
-              Google nothing. You can{" "}
+              can be shown to the districts it serves. Advertising features and Google signals are turned off, and
+              we send Google no name, email or account number. If you're signed in with children linked, your
+              schools start with your children's schools, so Google learns the town, district and type of your
+              child's school and sees their school's Today card, but not who you or they are. A personal page's
+              views are reported only by its section ("account", "family"), never with anything on them; other
+              events, like a button pressed, carry the full address and title of the page they happen on (Google
+              Analytics' default), including anything after the "?" in the address. Localz pages and Gradez don't
+              load Google Analytics (but see the Localz row above). You can{" "}
               <button
                 type="button"
                 className="linklike"
@@ -175,7 +201,8 @@ export function PrivacyPage() {
               >
                 {optedOut ? "turn analytics back on for this device" : "turn analytics off for this device"}
               </button>
-              {optedOut ? " (currently off)" : ""}.
+              {optedOut ? " (currently off)" : ""}; that stops Google Analytics only, not the performance data or the
+              visit count.
             </td>
           </tr>
         </tbody>
@@ -192,7 +219,10 @@ export function PrivacyPage() {
         </thead>
         <tbody>
           <tr>
-            <td>Account info (email, username), your linked children (name, student ID, school), guardian invites</td>
+            <td>
+              Account info (email, username, language), your linked children (name, student ID, school), guardian
+              invites
+            </td>
             <td>Our database</td>
             <td>
               Powers the personal layer described above. A child's record is shared only with the guardians linked
@@ -202,18 +232,25 @@ export function PrivacyPage() {
           </tr>
           <tr>
             <td>
-              Your child's schoolwork in Gradez: the school-portal pages you publish from Backpack Capture
-              (assignments, due dates, grades, class schedule), and what's read from them
+              Your child's schoolwork in Gradez: the school-portal pages you send from Backpack Capture, what's read
+              from them (assignments, due dates, grades, class schedule, announcements, teachers' email addresses),
+              and each update's log
             </td>
             <td>Our database</td>
             <td>
-              Only if you publish captures from the{" "}
+              Only if you send pages from the{" "}
               <a href="/backpack-capture/privacy">Backpack Capture</a> browser extension. The pages are read by our
               own code, not by an AI service, into your child's due/missing/done lists and grades, which every
-              guardian linked to that child — and the child, if they have their own login — can see. We keep a
-              trimmed copy of each page you published so it can be read again when we improve the reader. While a
-              computer is connecting the extension, the connect request keeps a code made from your IP address, so
-              no one connection can flood them; it's deleted a day after the request runs out.
+              guardian linked to that child — and the child, if they have their own login — can see. We keep each
+              page as the extension sent it, with all the text it showed (on Classroom that includes the signed-in
+              Google account's name and email), until you delete your account, so it can be read again when we
+              improve the reader; no page in schoolz shows that copy. For each kind of page, the people who look
+              after Gradez see one example address, which for Genesis can include a student ID. Each update also
+              sends a log of how it went, which only the people who help with Backpack Capture problems can read
+              (the Backpack Capture page says what's in it and how long it's kept). While a computer is connecting
+              the extension, the connect request keeps a code made from your IP address, so no one connection can
+              flood them; it's deleted once the request has been expired for a day, the next time anyone starts
+              connecting a computer.
             </td>
           </tr>
           <tr>
@@ -271,7 +308,7 @@ export function PrivacyPage() {
             <td>Our database; the emails go out through Google (Gmail)</td>
             <td>
               Seen by our reviewers, to check the listing is really yours. We email you about your request, codes to confirm it's
-              you, and a reminder every few months to check your listing. Our copy of each email is erased once it's sent; Gmail keeps
+              you (to the email address published for the program), and a reminder every few months to check your listing. Our copy of each email is erased once it's sent; Gmail keeps
               one in our sent mail. People looking for help are never emailed.
             </td>
           </tr>
@@ -290,26 +327,47 @@ export function PrivacyPage() {
         <tbody>
           <tr>
             <td>Your messages to the assistant (the chat button), and its answers</td>
-            <td>Sent to our AI provider, Anthropic; not saved by us</td>
+            <td>Sent to our AI provider (Anthropic, unless we switch it; see below); not saved by us</td>
             <td>
-              To answer your question. The conversation lives only in the open page and is gone when you reload.
-              If you're signed in, the assistant can look up your own children's schedules and schoolwork to answer
-              you, read-only. Our server logs record which lookups the assistant made — for public lookups, what it
-              searched for; for community resources, only the category and county, never the words; for your
-              children, only which kind of lookup — never your messages. To keep the
+              To answer your question. The conversation is kept in your browser tab, so it survives a reload, and
+              is gone when you close the tab, clear the chat, or sign in or out; each message sends the
+              conversation so far to the AI provider. If you're signed in, the assistant can look up your own
+              children's schedules and schoolwork to answer you, read-only, and what it looks up goes to the AI
+              provider along with the conversation. Our server logs record which lookups the assistant made — for
+              public lookups, what it searched for; for community resources, only the category and county, never
+              the words; for your children, only which kind of lookup — never your messages. To keep the
               assistant from being flooded, we count messages per internet connection over 10 minutes using a
-              code made from your IP address rather than the address itself; those counts are deleted after a
-              day.{" "}
+              code made from your IP address rather than the address itself; counts more than a day old are
+              deleted the next time anyone starts chatting. The people who run schoolz can switch the assistant to
+              Google (Gemini), DeepSeek or Alibaba Cloud (Qwen) instead, separately for signed-in and anonymous
+              visitors; whichever is chosen receives the same things.{" "}
               <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer">
                 Anthropic's privacy policy
               </a>{" "}
-              covers what it does with the text it receives.
+              covers what it does with the text it receives, and each other provider's own policy covers theirs.
             </td>
           </tr>
           <tr>
-            <td>Your name, email and message, if you use the contact form</td>
+            <td>Your name, email and message, if you use the contact form, and which account sent it if you're signed in</td>
             <td>Our database</td>
-            <td>Read by the people who run schoolz so we can answer you. Name and email are optional.</td>
+            <td>
+              Read by the people who run schoolz so we can answer you. Name and email are optional. If you're signed
+              in, the message is linked to your account.
+            </td>
+          </tr>
+          <tr>
+            <td>
+              If you ask to be listed on Localz without an account: your organization's name, phone number, town and
+              what it provides, your name, your email if you give it, and a code made from your IP address
+            </td>
+            <td>Our database; a confirmation email goes out through Google (Gmail)</td>
+            <td>
+              So a reviewer can call you back to set up the listing; only our reviewers see it. If you gave an
+              email address, we email you to say we have your request. The code made from your IP address limits
+              how many requests one internet connection can send in an hour and a day; like the others, the people
+              who run schoolz can turn it back into the address (see "Illegal content" below). The form runs the
+              same Cloudflare person check as the upload form.
+            </td>
           </tr>
           <tr>
             <td>
@@ -341,8 +399,9 @@ export function PrivacyPage() {
           <tr>
             <td>
               A security record of sign-ins and account and access changes: when you sign in, change or reset your
-              password, delete your account, accept an invitation to a child's records, or remove a student's login, plus everything
-              admins do to accounts, roles, keys and connected inboxes
+              password, delete your account, accept an invitation to a child's records, remove a student's login, or connect or
+              disconnect a Backpack Capture computer, plus everything admins do to accounts, roles, keys, connected inboxes,
+              the assistant's settings and Localz listings
             </td>
             <td>Our database</td>
             <td>
@@ -366,7 +425,8 @@ export function PrivacyPage() {
               upload is deleted or refused, is seen only by the people who run schoolz, and is handed to law
               enforcement or the National Center for Missing &amp; Exploited Children if someone uploads illegal
               content. It isn't used for advertising or to track you around the site. That form also runs
-              Cloudflare Turnstile, a check that you're a person, which is loaded from Cloudflare only on that page.
+              Cloudflare Turnstile, a check that you're a person, which is loaded from Cloudflare only on that page and
+              on Localz's forms for providers.
             </td>
           </tr>
         </tbody>
@@ -382,21 +442,24 @@ export function PrivacyPage() {
         came from.
       </p>
       <p>
-        We keep your real IP address only when you send something through the upload form (above), or ask the
-        assistant to send us a link for you; just visiting that page, or chatting, doesn't record it. Everywhere else this page says we keep a code made from your IP address
+        Apart from our web server's request log (see Fly.io under "Third parties"), we keep your real IP address
+        only when you send something through the upload form (above), or ask the assistant to send us a link for
+        you (and, for the people who run schoolz, when one of them connects a script to the site); just visiting
+        that page, or chatting, doesn't add you to the upload records. Everywhere else this page says we keep a code made from your IP address
         instead, and that code isn't one-way: the people who run schoolz can turn it back into the address. We do
         that only to deal with illegal content or abuse of the site, or when the law requires it.
       </p>
 
       <h3>Where AI is used</h3>
       <p>
-        We use Anthropic's Claude for the assistant (above), to read public school newsletters, calendars and
-        flyers, to translate public school content into Spanish, Chinese, Korean and Hindi, to read who a Localz
-        listing serves, and for three Gradez helpers. Those three send the least they can: a "how to approach
-        this" tip gets only an assignment's title and class name, shared by everyone in that class; "help me plan"
-        gets only your child's open assignment titles, class names and due dates, with no name or student ID; and
-        reading a late-work policy gets only the syllabus paragraph you paste. Your Localz answers (on your device
-        or saved to your account) and location never go to an AI service.
+        We use Anthropic's Claude for the assistant (above; the people who run schoolz can switch it to Google's
+        Gemini, DeepSeek or Alibaba Cloud's Qwen), to read public school newsletters, calendars and flyers
+        (including a file sent through the upload form, with its note, when a reviewer has it read), to translate
+        public school content into Spanish, Chinese, Korean and Hindi, to read who a Localz listing serves, and for
+        two Gradez helpers. Those two send the least they can: a "how to approach this" tip gets only an
+        assignment's title and class name, shared by everyone in that class; and reading a late-work policy gets
+        only the syllabus paragraph you paste. Your Localz answers (on your device or saved to your account) and
+        location never go to an AI service.
       </p>
 
       <h3>What we don't do</h3>
@@ -405,16 +468,19 @@ export function PrivacyPage() {
         <li>No selling or sharing your data with advertisers or data brokers.</li>
         <li>No cross-site tracking — nothing here follows you to other websites.</li>
         <li>
-          No identifying you personally in our performance/error monitoring — it's tied to a random per-visit
-          session, not your account, name, or email.
+          No names or emails in our performance/error monitoring — what your browser sends is tied to a random
+          per-visit session, and our server's own logs note only a signed-in request's account number.
         </li>
-        <li>No email from us: schoolz doesn't send newsletters or alerts. The only email you'll get is sign-in mail from Supabase.</li>
+        <li>
+          No newsletters or alerts by email. Most people only ever get sign-in mail from Supabase; the only other
+          email schoolz sends is about Localz listings, to people who ask to list or manage one (above).
+        </li>
       </ul>
 
       <h3>Why there's no "accept cookies" popup</h3>
       <p>
-        schoolz serves families in New Jersey, and the only non-essential thing it uses is the anonymous usage
-        analytics described above, with advertising turned off. Rather than a popup, there's an opt-out you can use
+        schoolz serves families in New Jersey, and the only non-essential thing it uses is the usage analytics
+        described above, with advertising turned off. Rather than a popup, there's an opt-out you can use
         on this page at any time, and this notice says exactly what is collected. If that ever changes (for example
         ads, or analytics that identifies you), this notice and a real consent choice will change with it.
       </p>
@@ -425,21 +491,32 @@ export function PrivacyPage() {
           <strong>Supabase</strong> — handles sign-in, and hosts our database.
         </li>
         <li>
-          <strong>Fly.io</strong> — hosts the website and backend.
+          <strong>Fly.io</strong> — hosts the website and backend. Like most web servers, ours writes a line to
+          Fly.io's logs for each page your browser loads from it, with the page's address, the page you came from,
+          your browser and your IP address; Fly.io keeps those logs for a limited time.
         </li>
         <li>
           <strong>Anthropic</strong> — the AI service described above.
         </li>
         <li>
-          <strong>Google Analytics</strong> — receives the anonymous usage statistics described above.
+          <strong>Google (Gemini), DeepSeek and Alibaba Cloud (Qwen)</strong> — only if we switch the assistant to
+          one of them (above).
         </li>
         <li>
-          <strong>Grafana Cloud</strong> — receives the anonymous performance/error data described above, plus
-          backend operational metrics and logs. No account data, schoolwork or chat messages pass through it.
+          <strong>Google Analytics</strong> — receives the usage statistics described above.
+        </li>
+        <li>
+          <strong>Google (Gmail)</strong> — sends our email: sign-in mail for Supabase, and the Localz emails
+          described above.
+        </li>
+        <li>
+          <strong>Grafana Cloud</strong> — receives the performance/error data described above, plus our server's
+          metrics and logs (each request's address and, if you're signed in, your account's number). No names,
+          emails, schoolwork or chat messages pass through it.
         </li>
         <li>
           <strong>Cloudflare</strong> — stores our encrypted nightly backups, and runs the person check on the
-          upload form.
+          upload form and Localz's forms for providers.
         </li>
         <li>
           <strong>GitHub</strong> — runs the nightly backup job, which encrypts the backup before storing it.
@@ -463,17 +540,25 @@ export function PrivacyPage() {
           backup for up to about 13 months before it's gone for good. Backups are only ever used to recover from a
           failure.
         </li>
-        <li>Contact messages, survey responses and upload records are kept until we delete them.</li>
+        <li>
+          Contact messages, survey responses, upload records and requests to be listed on Localz are kept until we
+          delete them.
+        </li>
+        <li>
+          Backpack Capture update logs are deleted once they're 30 days old, or 90 days after you report a problem
+          with one; old logs are cleared out whenever a new one arrives, so not on the exact day.
+        </li>
         <li>Security records of account and access changes are kept permanently.</li>
       </ul>
 
       <h3>Your rights</h3>
       <p>
         You can clear your browser's storage at any time to remove everything kept on your device. If you have an
-        account, you can remove a child from your account on the Children page, and delete your whole account on
+        account, you can remove a child from your account on the My family page, and delete your whole account on
         the Account page. Deleting your account removes your login, your links to your children, your invites,
         your notifications, your own preferences, your saved Localz answers and your consent records, and the
-        Backpack Capture pages you published. A child's record
+        Backpack Capture pages you sent, their update logs and the computers you connected. A contact message you
+        sent stays, no longer linked to you. A child's record
         and schoolwork stay for any other guardian still linked to them; if you were the last one, email us and we
         will delete the child's record too. Email us as well to correct inaccurate data or to ask what we hold
         about you.
