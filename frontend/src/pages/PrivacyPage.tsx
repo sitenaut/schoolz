@@ -92,10 +92,9 @@ export function PrivacyPage() {
               county name and, to list help closest first, a wide box around you (whole half-degrees of latitude
               and longitude, tens of miles across); your device measures the distances itself. What you type into Localz search is sent to us only to find matching listings - in the
               request body, never in the page address - and we don't save it. Localz pages never load Google
-              Analytics and never report their page views to it. If another schoolz page already loaded it earlier
-              in the same visit, though, using the assistant on a Localz page (opening it, sending a message) is
-              reported to Google with that page's address and title. Which listing you open is stripped from our
-              performance data.
+              Analytics, and nothing about a Localz visit is reported to it: if another schoolz page loaded it
+              earlier in the same visit, it's switched off for as long as you're on Localz. Which listing you open
+              is stripped from our performance data.
             </td>
           </tr>
           <tr>
@@ -168,8 +167,8 @@ export function PrivacyPage() {
               day, per source, and nothing else. No id, no IP, no profile, no cookie, nothing that could be traced
               back to a person or linked between visits. If a link brings you here with a tracking code attached
               (Facebook adds one), we read it once to label the visit "facebook", and the tally keeps nothing else
-              of it. It does stay in the page's address, though, so it can go to Google Analytics with an event
-              (below) and appears in our web server's request log (see Fly.io under "Third parties").
+              of it. It does stay in the page's address, so it appears in our web server's request log (see Fly.io
+              under "Third parties"), but Google Analytics never receives it (below).
             </td>
           </tr>
           <tr>
@@ -187,10 +186,10 @@ export function PrivacyPage() {
               we send Google no name, email or account number. If you're signed in with children linked, your
               schools start with your children's schools, so Google learns the town, district and type of your
               child's school and sees their school's Today card, but not who you or they are. A personal page's
-              views are reported only by its section ("account", "family"), never with anything on them; other
-              events, like a button pressed, carry the full address and title of the page they happen on (Google
-              Analytics' default), including anything after the "?" in the address. Localz pages and Gradez don't
-              load Google Analytics (but see the Localz row above). You can{" "}
+              views are reported only by its section ("account", "family"), never with anything on them. Every
+              event, a button pressed included, carries the same cleaned-up address as the page views: the page's
+              path and any utm_ campaign tags, never anything else after the "?" in the address, an invite link or
+              a Localz listing. Localz pages and Gradez report nothing to Google Analytics. You can{" "}
               <button
                 type="button"
                 className="linklike"

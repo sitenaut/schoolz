@@ -36,7 +36,7 @@ schoolz measures how the site is used in three ways.
 
 1. **Performance and error data**: page load times, which pages are used, and errors. It goes to Grafana Cloud, schoolz's monitoring provider. It's tied to a random session for that visit, never to your name, email or children. Sign-in tokens, invite links and other sensitive parts of web addresses are removed before anything is sent.
 2. **A visit count**: one number per page, per day, per source, like "facebook". The privacy page calls it "a running tally, not a record of you". There's no ID, no IP address, no profile and no cookie.
-3. **Google Analytics**: which pages are viewed and which buttons are pressed (those button events carry the page's full address), the type of device, the approximate area, whether you're signed in, how many schools you picked, the town, school district and type of the first one, which schools' pages and home page cards were shown, and how you got to schoolz. Advertising features and Google signals are off. Google Analytics uses a first-party cookie.
+3. **Google Analytics**: which pages are viewed and which buttons are pressed (always with a cleaned-up page address: no search terms, invite links or tracking codes), the type of device, the approximate area, whether you're signed in, how many schools you picked, the town, school district and type of the first one, which schools' pages and home page cards were shown, and how you got to schoolz. Advertising features and Google signals are off. Google Analytics uses a first-party cookie.
 
 ### Turn Google Analytics off
 
@@ -54,7 +54,7 @@ The only thing schoolz uses that isn't essential is Google Analytics, with adver
 
 - Google gets no name, email or account number. If you're signed in with children linked, your schools start with your children's, so Google learns the town and district of their school, but not who you or they are. Personal pages are reported only by their section, never with anything on them.
 - Gradez, the page with your child's schoolwork, loads no Google Analytics and sends no performance data.
-- Localz pages don't load Google Analytics. If an earlier page in the same visit loaded it, using the chat assistant on a Localz page is reported to Google.
+- Localz pages send Google nothing, even if an earlier page in the same visit loaded Google Analytics.
 - Grafana Cloud gets no account data, no schoolwork and no chat messages.
 
 ## If you have an account

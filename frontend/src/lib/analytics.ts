@@ -138,13 +138,34 @@ export function isAnalyticsOptedOut(): boolean {
 /** Per-device opt-out (Privacy page). GA's own documented switch, a
  * window["ga-disable-<ID>"] flag, stops hits immediately without a reload. */
 export function setAnalyticsOptOut(optOut: boolean): void {
+  optedOutThisVisit = optOut;
   try {
     if (optOut) localStorage.setItem(OPTOUT_KEY, "1");
     else localStorage.removeItem(OPTOUT_KEY);
   } catch {
     /* private mode: nothing was being stored across visits anyway */
   }
-  if (GA_MEASUREMENT_ID) (window as unknown as Record<string, unknown>)[`ga-disable-${GA_MEASUREMENT_ID}`] = optOut;
+  applyDisableFlag();
+}
+
+// True while the visitor is on a Localz page (AppShell sets it on every route
+// change). Nothing about a Localz visit goes to Google (lib/localz.ts): not a
+// page view, not an event from the chat assistant, and not the hits gtag.js
+// sends on its own (engagement time), which only the disable flag stops.
+let pausedForPage = false;
+// What the visitor chose on this page load, which holds even where
+// localStorage can't keep it (a private window).
+let optedOutThisVisit: boolean | null = null;
+
+export function setAnalyticsPausedForPage(paused: boolean): void {
+  pausedForPage = paused;
+  applyDisableFlag();
+}
+
+/** GA's own documented switch, window["ga-disable-<ID>"]: while it's set,
+ * gtag.js sends nothing at all, its automatic hits included. */
+function applyDisableFlag(): void {
+  if (GA_MEASUREMENT_ID) (window as unknown as Record<string, unknown>)[`ga-disable-${GA_MEASUREMENT_ID}`] = (optedOutThisVisit ?? isAnalyticsOptedOut()) || pausedForPage;
 }
 
 // gtag.js is ~150 KB. Members come first: it isn't fetched until the page has
@@ -192,6 +213,12 @@ export function initAnalytics(): void {
     allow_ad_personalization_signals: false,
     ...(isInternalTraffic() ? { traffic_type: "internal" } : {}),
   });
+  // Cleaned from the first moment, so an event sent before the first page
+  // view (the chat opened during the auth hold) doesn't carry the full address.
+  const routerPath = window.location.pathname.startsWith(ROUTER_BASENAME)
+    ? window.location.pathname.slice(ROUTER_BASENAME.length) || "/"
+    : window.location.pathname;
+  gtag("set", pageParams(SITE_URL || window.location.origin, analyticsPath(routerPath, window.location.search), document.title));
   ready = true;
 }
 
@@ -205,19 +232,24 @@ export function analyticsTitle(title: string): string {
   return /·\s*Localz\s*$/.test(title) ? DEFAULT_TITLE : title;
 }
 
+/** The page address and title GA may see: the cleaned path (analyticsPath)
+ * on the site's origin, and a title that is never a Localz listing's. */
+export function pageParams(origin: string, path: string, title: string): { page_location: string; page_title: string } {
+  return { page_location: `${origin}${ROUTER_BASENAME}${path}`, page_title: analyticsTitle(title) };
+}
+
 export function gaPageView(pathname: string, search: string, extra?: GtagParams): void {
-  if (!ready) return;
-  const path = analyticsPath(pathname, search);
-  gtag("event", "page_view", {
-    page_location: `${SITE_URL || window.location.origin}${ROUTER_BASENAME}${path}`,
-    language: CURRENT_LANG,
-    page_title: analyticsTitle(document.title),
-    ...extra,
-  });
+  if (!ready || pausedForPage) return;
+  const page = pageParams(SITE_URL || window.location.origin, analyticsPath(pathname, search), document.title);
+  // Every later hit carries these too. Without the set, an event (a button
+  // press, school_view) or one of gtag.js's own hits reports the browser's
+  // full address and title instead: query string, invite path and all.
+  gtag("set", page);
+  gtag("event", "page_view", { ...page, language: CURRENT_LANG, ...extra });
 }
 
 export function gaEvent(name: string, params?: GtagParams): void {
-  if (!ready) return;
+  if (!ready || pausedForPage) return;
   gtag("event", name, params);
 }
 
