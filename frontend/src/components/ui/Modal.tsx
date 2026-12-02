@@ -123,7 +123,8 @@ export function Modal({ open, onClose, title, subtitle, size = "md", footer, chi
 
   if (!open) return null;
   return (
-    <div className="modal-bg" ref={bg} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    // role="presentation": a backdrop click is a mouse shortcut; Escape is the keyboard's way out.
+    <div className="modal-bg" role="presentation" ref={bg} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className={`modal ${size}`}
         role="dialog"

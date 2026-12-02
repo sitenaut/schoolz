@@ -150,8 +150,9 @@ export function FilterSelect({ value, onChange, options, placeholder, clearLabel
       {required && <input className="fsel-required" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => {}} onFocus={() => trigger.current?.focus()} />}
       {open && (
         // preventDefault: inside a <label> (Field), a click on an option would
-        // otherwise be forwarded to the trigger and reopen the list.
-        <div className="fsel-pop" onClick={(e) => e.preventDefault()}>
+        // otherwise be forwarded to the trigger and reopen the list. Not an
+        // interaction of its own, hence role="presentation".
+        <div className="fsel-pop" role="presentation" onClick={(e) => e.preventDefault()}>
           {showFilter && (
             <div className="fsel-filter">
               <IconSearch />
@@ -173,7 +174,17 @@ export function FilterSelect({ value, onChange, options, placeholder, clearLabel
               />
             </div>
           )}
-          <div className="fsel-list" role="listbox" id={`${id}-list`} ref={list} tabIndex={-1} onKeyDown={onKey}>
+          {/* aria-activedescendant here too: with no filter box (short lists, and
+              on touch) the list itself has focus while the arrow keys move. */}
+          <div
+            className="fsel-list"
+            role="listbox"
+            id={`${id}-list`}
+            ref={list}
+            tabIndex={-1}
+            aria-activedescendant={rows[active] ? `${id}-${active}` : undefined}
+            onKeyDown={onKey}
+          >
             {rows.length === 0 && <div className="fsel-empty">{t("No matches")}</div>}
             {rows.map((o, i) => {
               const heading = o.group && o.group !== lastGroup ? o.group : null;
@@ -181,6 +192,7 @@ export function FilterSelect({ value, onChange, options, placeholder, clearLabel
               return (
                 <div key={o.value || "__clear"}>
                   {heading && <div className="fsel-group">{heading}</div>}
+                  {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/interactive-supports-focus -- options never take focus: the arrow keys and Enter work on the box or list that has it, through aria-activedescendant */}
                   <div
                     id={`${id}-${i}`}
                     role="option"

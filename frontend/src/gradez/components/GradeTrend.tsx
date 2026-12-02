@@ -142,9 +142,11 @@ export function GradeTrend({
             </li>
           )}
         </ul>
+        {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- a chart read with the arrow keys, each day announced by the aria-live tip */}
         <div
           ref={ref}
           className="gz-trend-plot"
+          // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focusable so the arrow keys can read it
           tabIndex={0}
           role="group"
           aria-label={`${summary(days, markCount)} Use the arrow keys to read each day.`}

@@ -97,6 +97,7 @@ export function MfaGate({ children }: { children: ReactElement }) {
               pattern="[0-9 ]{6,7}"
               value={code}
               onChange={(e) => setCode(e.target.value)}
+              // eslint-disable-next-line jsx-a11y-x/no-autofocus -- the page's one field
               autoFocus
               required
             />
