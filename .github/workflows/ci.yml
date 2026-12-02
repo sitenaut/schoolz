@@ -109,8 +109,9 @@ jobs:
   images:
     # Both Dockerfiles still build, and each image starts: the API answers
     # /health with no database (Fly's machine check depends on that), and the
-    # web image renders its nginx templates and serves the page. Pull
-    # requests only; Fly builds the deployed images itself.
+    # web image renders its nginx templates and serves the page. Then Trivy
+    # scans both (last step). Pull requests only; Fly builds the deployed
+    # images itself.
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -132,6 +133,26 @@ jobs:
             -p 3000:3000 schoolz-web:ci
           for _ in $(seq 1 30); do curl -fsS -o /dev/null localhost:3000/ && exit 0; sleep 2; done
           docker logs web; exit 1
+      - name: Scan both images (Trivy)
+        # The operating-system packages in each image, which pip-audit and npm
+        # audit can't see (the Python packages are the audit job's), plus a
+        # secret left in the image's own files (Trivy skips system
+        # directories, /usr/share with the web bundle among them). Fails on a
+        # HIGH or CRITICAL finding the distribution has a fix for; an accepted
+        # one goes in .trivyignore with its reason and an exp: date. Trivy
+        # 0.76.2, pinned by digest: its tags and its GitHub Action were
+        # hijacked in March 2026.
+        run: |
+          status=0
+          for image in schoolz-api:ci schoolz-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$RUNNER_TEMP/trivy:/root/.cache/trivy" -v "$PWD:/repo:ro" \
+              aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+              image --scanners vuln,secret --pkg-types os --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /repo/.trivyignore --exit-code 1 --no-progress \
+              --disable-telemetry --skip-version-check "$image" || status=1
+          done
+          exit $status
 
   secrets:
     # The pull request's own commits only, so history never fails a PR.
