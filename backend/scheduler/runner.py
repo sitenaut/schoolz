@@ -586,4 +586,4 @@ def build_apscheduler_job(scheduler, job: ScheduledJob) -> None:
         coalesce=True,
         misfire_grace_time=300,
     )
-    _scheduled_as[apscheduler_job_id] = wanted
+    _scheduled_as[apscheduler_job_id] = (job.cron_expr, job.timezone)
