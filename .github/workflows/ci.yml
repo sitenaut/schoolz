@@ -1,9 +1,10 @@
 name: CI
 
-# The gate for a pull request. backend, frontend, images, audit-python and
-# audit-npm are the checks main requires. images, secrets and the audits run
-# on pull requests only: a newly published advisory fails the next pull
-# request, never a deploy.
+# The gate for a pull request. main requires backend, frontend, images and
+# audit-python; audit-npm joins them once react-router is on 7.x (its one
+# high advisory is fixed only there). images, secrets and the audits run on
+# pull requests only: a newly published advisory fails the next pull request,
+# never a deploy.
 on:
   pull_request:
   workflow_call:
