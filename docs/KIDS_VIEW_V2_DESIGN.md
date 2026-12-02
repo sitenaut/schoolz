@@ -4,16 +4,60 @@ The design as written before it was built, for Sonnet to implement in
 phases (see "Build order" at the end). Builds on top of the bucket 3
 import pipeline that already exists (`backend/services/bucket3_extract.py`,
 `backend/routers/bucket3.py`, `frontend/src/pages/KidsPage.tsx` +
-`KidsDetailPage.tsx`) — this document does not replace that pipeline, it
+`KidsDetailPage.tsx`, both since removed) — this document does not replace that pipeline, it
 adds student accounts, actionable state, teacher-email links, and two
 tiers of AI-assisted suggestions on top of the data it already produces.
 
 **What it became:** one page, **Gradez** (`/gradez`, `frontend/src/gradez/`),
 over the same `/students/{id}/bucket3/*` API. It replaced both the Kidz page
-(`KidsDetailPage.tsx`) and the separate Focus app (`frontend/focus/`, served
-at `/focus/`), which had grown into two UIs for one child's schoolwork. Two
+(`KidsDetailPage.tsx`, at `/kids/<id>`) and the separate Focus app
+(`frontend/focus/`, served at `/focus/`; both directories are gone), which had
+grown into two UIs for one child's schoolwork. The old addresses redirect to
+`/gradez` (`frontend/src/App.tsx`, `KidzRedirect`/`FocusRedirect`). Two
 parts of this design are gone, each marked where it is described: the Tier B
 plan (§7) and Focused mode (§8). The rest stands as the rationale.
+
+**Status (checked against the code):**
+- *Shipped as designed:* student accounts and their invites
+  (`routers/student_accounts.py`, table `student_account_invites`, preview
+  shows first name + last initial only); right-now, announcements, progress,
+  teacher-emails, complete and assignment-suggestion routes; tables
+  `child_work_item_progress` and `assignment_suggestions` (keyed by
+  course code + section + normalized title); `child_work_items.posted_raw` /
+  `posted_date`; Classroom's own status words now populate
+  `ChildWorkItem.status`. The audit is Gradez's "About this data" sheet.
+- *Built differently:*
+  - The access check is not a new `get_current_student_or_guardian`
+    dependency: `_get_own_student` itself now accepts a guardian **or** the
+    student, via `_viewer_role` (`routers/bucket3.py`). Every bucket3 route,
+    and `/students/{id}/specials`, use it.
+  - Accepting a student invite does not create a `User`. The child signs in
+    or registers first (password or Google), and accept refuses unless the
+    signed-in email matches the invited one. No environment emails the link:
+    the guardian shares it (Share / Copy link / Email it). Any guardian can
+    remove the child's login (`DELETE /students/{id}/student-account`), which
+    only clears `Student.user_id`.
+  - Teacher emails: the route returns a list per name
+    (`dict[str, list[str]]`), and a name that matches more than one staff
+    member resolves to **nothing**, not a guess (`kids_view.match_teacher_emails`).
+  - Missing is derived: Classroom never says "Missing", so past due and not
+    done is enough. A Genesis grade marks work Done only in the same class
+    (and on the same due day when a title repeats).
+  - "Marked by" shows the marker's username, or the child's first name when
+    the child marked it.
+  - Scope widened: any child whose district uses Google Classroom or has a
+    Genesis portal Backpack Capture can read (`routers/family.py`), at any
+    school type.
+- *Removed:* Tier B plan suggestions (§7) and Focused mode (§8).
+- *Added later, not in this design* (rules in `.claude/skills/kids-view/SKILL.md`):
+  `GET .../bucket3/todo`; per-(student, course) late-work policies
+  (`course_late_policies`, `.../late-policies`, `.../late-policies/parse`);
+  per-assignment teacher exceptions (`work_item_late_exceptions`,
+  `.../workitems/{id}/late-exception`); "I don't know what this is about"
+  help drafts (`help_requests`, `.../help-kinds`, `.../ask-teacher`);
+  per-account class renames and colours (`course_display_preferences`,
+  `/course-preferences`); `User.todo_view`; elementary specials
+  (`student_specials`, `/students/{id}/specials`).
 
 ## Scope
 
@@ -63,8 +107,9 @@ attach it to" — that data now exists). Concretely:
     password) and sets `Student.user_id`. Refuses if `Student.user_id` is
     already set (one student account per student, not one per invite
     accepted).
-- New auth dependency, `get_current_student_or_guardian(student_id, user)`,
-  used everywhere bucket3 routes currently call `_get_own_student`:
+- New auth dependency, `get_current_student_or_guardian(student_id, user)`
+  (built instead as `_get_own_student` + `_viewer_role` in
+  `routers/bucket3.py`), used everywhere bucket3 routes currently call `_get_own_student`:
   passes if the caller has a `GuardianStudentLink` **or** if
   `student.user_id == user.id`. One access check, two ways to satisfy it.
 - Password reset: already generic per-`User` (local mode's
@@ -361,7 +406,8 @@ POST   /students/{id}/bucket3/suggestions/plan        (removed, §7)
 Every existing and new `/students/{id}/bucket3/*` route switches its
 access check from guardian-only (`_get_own_student`) to
 `get_current_student_or_guardian` (§0) — one place to change, every route
-benefits.
+benefits. (As built, `_get_own_student` itself was widened, so the routes
+kept calling it.)
 
 ## Explicitly out of scope for this pass
 
