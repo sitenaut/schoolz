@@ -1,0 +1,28 @@
+{
+  // Type checking (pyright, basic). CI runs it on every .py file a pull
+  // request touches, the way it runs the full ruff set (.github/workflows/ci.yml),
+  // so the tree gets cleaner one touched file at a time. Locally, as root in
+  // the backend image (the [nodejs] extra brings Node, which it lacks):
+  //   pip install "pyright[nodejs]==1.1.414" && pyright <files>
+  "include": ["."],
+  "exclude": [
+    "**/__pycache__",
+    "**/.*",
+    // Tests run in the same CI job, so every line of one executes on every
+    // pull request and a None or a misspelt attribute fails it there. What
+    // pyright finds in them is mostly `result["x"]` on an Optional return and
+    // SimpleNamespace fakes standing in for models.
+    "tests",
+    // Write-once, and applied to an empty database in CI. autogenerate writes
+    // `op.drop_constraint(None, ...)` into the downgrade of any migration that
+    // adds a constraint, which pyright flags every time.
+    "alembic/versions"
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  // CI installs every locked requirement first, so an import pyright can't
+  // resolve, or resolves only to a bundled stub, is a package missing from
+  // requirements.txt.
+  "reportMissingImports": "error",
+  "reportMissingModuleSource": "error"
+}
