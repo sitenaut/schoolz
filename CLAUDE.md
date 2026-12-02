@@ -44,6 +44,8 @@ cd frontend && npm run lint && npm run build && npm run test
 
 Backend dependencies: edit `backend/requirements.in` (test and lint tools: `requirements-dev.in`) and regenerate the hashed `requirements.txt` with the command at the top of the `.in` file; never edit `requirements.txt` by hand. Lint (`backend/ruff.toml`): CI holds the whole backend to a floor and every Python file a PR touches to the full rule set (`ruff check --fix <file>` clears most of it); those files, tests and migrations aside, are also type-checked by pyright in basic mode (`backend/pyrightconfig.json`), so the first PR to touch one fixes its type errors; the frontend's ESLint warning cap in `package.json` only goes down. Dependabot opens weekly grouped update PRs (`.github/dependabot.yml`); `anthropic` is excluded and upgraded by hand (the chatbot's prompt caching depends on it).
 
+Documented "never" rules are enforced, not just written down: Semgrep rules in `.semgrep/` (CI job `tripwires`; each rule's bad and good examples are in `.semgrep/tests/`, run with `semgrep scan --test --config . tests` from inside `.semgrep/`) and Ruff's banned-api in `backend/ruff.toml` (TID251, part of the whole-tree floor). A new mechanical "never" rule gets a check there; one that needs judgement stays prose.
+
 ## Environment files
 
 `env/` is entirely gitignored (not even `.example` variants) because some files hold real secrets. **`docs/ENV_SETUP.md` is the source of truth** — read it before touching env config. Root `.env.example`/`.env.prod.example` are tracked templates.

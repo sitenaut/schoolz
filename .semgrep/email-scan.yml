@@ -1,0 +1,36 @@
+rules:
+  - id: email-scan-keeps-message-content
+    message: >-
+      An email scan keeps only allowed newsletter links, never an email's
+      text, subject or sender (CLAUDE.md, "Access model";
+      services/email_links.py). The sender/subject/snippet/body_text columns
+      exist only for rows from before 0117 and stay empty. An error stores
+      the exception's type name only: its message can quote the email.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/gmail_client.py"
+        - "/backend/services/email_scanner.py"
+        - "/backend/services/email_links.py"
+        - "/backend/services/email_processors/"
+        - "/backend/scheduler/jobs/email_scan.py"
+        - "/backend/routers/email_scanners.py"
+        - "/backend/routers/school_emails.py"
+        - "/backend/routers/gmail.py"
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: EmailScannerMatch(..., $FIELD=$VALUE, ...)
+              - pattern: SchoolEmailMessage(..., $FIELD=$VALUE, ...)
+              - pattern: $ROW.$FIELD = $VALUE
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(sender|subject|snippet|body_text)$
+          - pattern-not: $CLASS(..., $FIELD=None, ...)
+          - pattern-not: $ROW.$FIELD = None
+      - patterns:
+          - pattern: $ROW.processor_error = $VALUE
+          - pattern-not: $ROW.processor_error = type($EXC).__name__
+          - pattern-not: $ROW.processor_error = "..."
+          - pattern-not: $ROW.processor_error = None

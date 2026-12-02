@@ -1,0 +1,37 @@
+rules:
+  - id: supabase-auth-call-in-auth-callback
+    message: >-
+      supabase-js calls onAuthStateChange's callback while holding its auth
+      lock, and every auth method takes the same lock, so calling one here
+      queues every request until the page reloads. Use the session the
+      callback is handed, and push other work out with setTimeout(..., 0)
+      (frontend/CLAUDE.md, "Supabase auth deadlock").
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include:
+        - "/frontend/src/"
+    patterns:
+      - pattern-inside: $CLIENT.auth.onAuthStateChange(...)
+      - pattern-either:
+          - pattern: $AUTH.auth.$METHOD(...)
+          - pattern: $AUTH.auth.$GROUP.$METHOD(...)
+      - pattern-not: $AUTH.auth.onAuthStateChange(...)
+      - pattern-not-inside: setTimeout(...)
+      - pattern-not-inside: queueMicrotask(...)
+
+  - id: viewport-blocks-zoom
+    message: >-
+      maximum-scale or user-scalable=no in the viewport stops Android's pinch
+      zoom. Keep fields at 16px on touch instead (the `pointer: coarse` rule
+      at the end of frontend/src/ui.css) (frontend/CLAUDE.md).
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "/frontend/**/*.html"
+        - "/frontend/src/**/*.tsx"
+    # Either attribute order.
+    pattern-either:
+      - pattern-regex: (?i)<meta[^>]*\bname\s*=\s*["']viewport["'][^>]*(maximum-scale|user-scalable\s*=\s*["']?\s*(no|0))
+      - pattern-regex: (?i)<meta[^>]*(maximum-scale|user-scalable\s*=\s*["']?\s*(no|0))[^>]*\bname\s*=\s*["']viewport["']

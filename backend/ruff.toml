@@ -1,5 +1,5 @@
 # Two levels (SZ-15). CI holds the whole tree to the floor:
-#   ruff check --select E4,E7,E9,F --ignore E741 .
+#   ruff check --select E4,E7,E9,F,TID251 --ignore E741 .
 # and every .py file a pull request touches to the full set below, so the
 # tree gets cleaner one touched file at a time. `ruff check --fix <file>`
 # clears most of what the full set finds (import order, old-style typing).
@@ -30,3 +30,10 @@ ignore = [
 "tests/**" = ["S603"]  # tests run fixed commands
 "alembic/versions/**" = ["S608"]  # f-strings fill in table names and constants; row values are bound parameters
 "scripts/**" = ["S310", "S603", "S607"]  # operator tools, run by hand with the owner's own URLs and commands
+
+# Documented "never" rules that an import ban can express (the rest are
+# Semgrep rules in .semgrep/ at the repo root). CI's whole-tree floor
+# selects TID251, so these hold in every file, touched or not.
+[lint.flake8-tidy-imports.banned-api]
+"apscheduler.triggers.cron.CronTrigger".msg = "Build scheduler triggers with scheduler.runner.cron_trigger: APScheduler numbers weekdays from Monday, cron from Sunday (backend/scheduler/CLAUDE.md)."
+"apscheduler.triggers.cron.CronTrigger.from_crontab".msg = "from_crontab passes cron's Sunday-based weekdays to APScheduler's Monday-based ones: every weekly job fired a day late. Use scheduler.runner.cron_trigger (backend/scheduler/CLAUDE.md)."
