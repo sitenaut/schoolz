@@ -1,9 +1,10 @@
 name: CI
 
-# The gate for a pull request. backend, frontend and images are the checks
-# main requires. images, secrets and audit run on pull requests only; audit
-# reports and is not meant to be required (a newly published advisory
-# shouldn't block unrelated PRs).
+# The gate for a pull request. main requires backend, frontend, images and
+# audit-python; audit-npm joins them once react-router is on 7.x (its one
+# high advisory is fixed only there). images, secrets and the audits run on
+# pull requests only: a newly published advisory fails the next pull request,
+# never a deploy.
 on:
   pull_request:
   workflow_call:
@@ -164,20 +165,54 @@ jobs:
             zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
             git /repo --config /repo/.gitleaks.toml --redact --no-banner --log-opts="$BASE..$HEAD"
 
-  audit:
-    # Known-vulnerable dependencies. Report only until SZ-14 locks the Python
-    # dependencies; then this fails on findings.
+  # Known-vulnerable dependencies fail the pull request. Every Python version
+  # is locked with hashes (backend/requirements.txt) and every npm one in
+  # package-lock.json, so a finding names a pin a pull request can move; a
+  # report-only audit passed with advisories in it that nobody acted on.
+  # One job per ecosystem, so a finding in one can't hide the other.
+  audit-python:
+    # An advisory with no fixed release yet goes in .github/pip-audit-ignore.txt
+    # with a reason and a date to revisit; past that date this fails again.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
       - name: Python dependencies
-        run: pip install pip-audit==2.9.0 && pip-audit -r backend/requirements.txt --progress-spinner off
+        env:
+          IGNORE_FILE: .github/pip-audit-ignore.txt
+        run: |
+          ignore=()
+          today=$(date -u +%F)
+          while read -r id revisit reason || [ -n "$id" ]; do
+            case "$id" in ''|'#'*) continue ;; esac
+            if ! [[ "$revisit" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || [ -z "$reason" ]; then
+              echo "::error file=$IGNORE_FILE::$id needs a revisit date (YYYY-MM-DD) and a reason"
+              exit 1
+            fi
+            if [[ "$revisit" < "$today" ]]; then
+              echo "::error file=$IGNORE_FILE::$id was due for a look on $revisit: bump the package if a fix is out, else move the date"
+              exit 1
+            fi
+            ignore+=(--ignore-vuln "$id")
+          done < "$IGNORE_FILE"
+          pip install pip-audit==2.9.0
+          pip-audit -r backend/requirements.txt --progress-spinner off "${ignore[@]}"
+
+  audit-npm:
+    # What ships (dev tools left out), high or critical only. npm audit can't
+    # skip one advisory: a vulnerable transitive package can be forced to a
+    # fixed version with `overrides` in frontend/package.json; when no fix can
+    # be taken yet (none released, or only in a new major), the owner takes
+    # this check out of the required set until one can.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: npm production dependencies
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
