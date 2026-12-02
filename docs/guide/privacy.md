@@ -36,7 +36,7 @@ schoolz measures how the site is used in three ways.
 
 1. **Performance and error data**: page load times, which pages are used, and errors. It goes to Grafana Cloud, schoolz's monitoring provider. It's tied to a random session for that visit, never to your name, email or children. Sign-in tokens, invite links and other sensitive parts of web addresses are removed before anything is sent.
 2. **A visit count**: one number per page, per day, per source, like "facebook". The privacy page calls it "a running tally, not a record of you". There's no ID, no IP address, no profile and no cookie.
-3. **Google Analytics**: which pages are viewed, the type of device, the approximate area, the town and school district of the schools you picked, which schools' pages and home page cards were shown, and how you got to schoolz. Advertising features and Google signals are off. Google Analytics uses a first-party cookie.
+3. **Google Analytics**: which pages are viewed and which buttons are pressed (those button events carry the page's full address), the type of device, the approximate area, whether you're signed in, how many schools you picked, the town, school district and type of the first one, which schools' pages and home page cards were shown, and how you got to schoolz. Advertising features and Google signals are off. Google Analytics uses a first-party cookie.
 
 ### Turn Google Analytics off
 
@@ -52,9 +52,9 @@ The only thing schoolz uses that isn't essential is Google Analytics, with adver
 
 ## Children's information and analytics
 
-- Google gets no name, email, account or child information. Personal pages are reported only as "account" or "children", never with anything on them.
+- Google gets no name, email or account number. If you're signed in with children linked, your schools start with your children's, so Google learns the town and district of their school, but not who you or they are. Personal pages are reported only by their section, never with anything on them.
 - Gradez, the page with your child's schoolwork, loads no Google Analytics and sends no performance data.
-- Localz pages send Google nothing.
+- Localz pages don't load Google Analytics. If an earlier page in the same visit loaded it, using the chat assistant on a Localz page is reported to Google.
 - Grafana Cloud gets no account data, no schoolwork and no chat messages.
 
 ## If you have an account
@@ -75,13 +75,13 @@ To delete your account, go to **Account**, then **Security**, then **Delete this
 - **Chat messages**: sent to schoolz's AI provider to get an answer, and not saved by schoolz. See [chat-assistant.md](chat-assistant.md).
 - **The contact form**: your message, plus your name and email if you give them. Both are optional.
 - **The survey**: your answers, and your name and email only if you give them. Your email is never shared with the district. Your comments may be quoted to the district without your name, unless you tick **You can use my name**.
-- **The upload form**: see the next section. It's the one place schoolz keeps your real IP address.
+- **The upload form**: see the next section. It's the one form where schoolz keeps your real IP address.
 
 ## How IP addresses are kept
 
 Your IP address is the number your internet connection uses online.
 
-- **Your real IP address is kept only when you send something through the upload form** (https://schoolz.sitenaut.com/upload), **or ask the chat assistant to send us a link for you.** Just visiting that page, or chatting, doesn't record it. schoolz then also keeps which browser sent it, the page it came from, the date and time, and a fingerprint of the file. The record stays even if the upload is deleted. It's there to protect the families who use the site.
+- **Your real IP address is kept only when you send something through the upload form** (https://schoolz.sitenaut.com/upload), **or ask the chat assistant to send us a link for you.** Just visiting that page, or chatting, doesn't record it. schoolz then also keeps which browser sent it, the page it came from, the date and time, and a fingerprint of the file. The record stays even if the upload is deleted. It's there to protect the families who use the site. Separately, like most web servers, ours logs each page your browser loads, with your IP address, in our web host's (Fly.io's) logs.
 - **In some other places, schoolz keeps a code made from your IP address instead of the address itself**: survey responses, the security record of sign-ins and account changes, counting chat messages to stop flooding (deleted after a day), and connecting a computer to Backpack Capture (deleted a day after the request runs out).
 - **The code can be turned back into the address.** The people who run schoolz do that only to deal with illegal content or abuse of the site, or when the law requires it.
 
@@ -89,7 +89,7 @@ Don't upload, post or send anything illegal anywhere on schoolz or Localz. If yo
 
 ## Where AI is used
 
-schoolz uses Anthropic's Claude for the chat assistant, and to:
+schoolz uses Anthropic's Claude for the chat assistant (the people who run schoolz can switch it to Google's Gemini, DeepSeek or Alibaba Cloud's Qwen), and to:
 
 - read public school newsletters, calendars and flyers
 - translate public school content into Spanish, Chinese, Korean and Hindi
@@ -112,7 +112,8 @@ The privacy page lists these companies and what each one does:
 
 - **Supabase**: sign-in, and stores schoolz's data.
 - **Fly.io**: hosts the website.
-- **Anthropic**: the AI service.
+- **Anthropic**: the AI service. Google (Gemini), DeepSeek or Alibaba Cloud (Qwen) only if the chat assistant is switched to one of them.
+- **Google (Gmail)**: sends sign-in mail and the Localz emails.
 - **Google Analytics**: the usage statistics above.
 - **Grafana Cloud**: performance and error data.
 - **Cloudflare**: stores the encrypted backups, and runs the "are you a person" check on the upload form.

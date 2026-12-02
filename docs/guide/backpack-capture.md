@@ -47,7 +47,7 @@ Good to know:
 - If schoolz says the request came from a different internet connection, type the code from the panel into the box on the schoolz page, then press **Connect**.
 - The code runs out after 10 minutes. If it does, the panel says "That code ran out. Press Connect to schoolz again."
 - The connection can send pages to schoolz and see your children's names. It can't do anything else on your account.
-- **Other ways to sign in** offers **Sign in with Google** and **Sign in with email** inside the panel. **Connect to schoolz** works however you sign in to schoolz, and you never type a password into the extension.
+- **Other ways to sign in** offers **Sign in with Google** and **Sign in with email** inside the panel. **Connect to schoolz** works however you sign in to schoolz, and with it you never type a password into the extension. (**Sign in with email** does take your schoolz password in the panel.)
 
 If the panel says **No children on this schoolz account**, add your children on My family first. Press **Open schoolz** to go there. If you use a different schoolz account, press **Sign out** and connect that one instead.
 
@@ -185,7 +185,7 @@ Pages already sent stay in your child's schoolz record. Deleting your schoolz ac
 - **It reads what's on the page**: assignments, due dates, grades, and whatever else the page shows, such as the name and email of the Google account it's signed in as. It leaves out pictures, scripts and styling.
 - **An update reads only your children's accounts.** When it finds a Google account that isn't one of your children's, it doesn't read that account's classes, and it deletes that account's page from your computer right away, without sending it. In Genesis, it opens only the children whose names match a child on your schoolz account.
 - **It doesn't read cookies, and it doesn't see the passwords you type into Google or Genesis.** It never signs in to Google. It signs in to Genesis only if you set up the optional Genesis sign-in helper, a separate program for Windows computers that use 1Password.
-- **On schoolz,** your child's schoolwork is seen by you, every other guardian linked to that child, and your child if they have their own schoolz login. The update logs are kept for 30 days (90 if you report a problem), and only the schoolz team members who help with Backpack Capture can read them.
+- **On schoolz,** your child's schoolwork is seen by you, every other guardian linked to that child, and your child if they have their own schoolz login. Update logs are deleted once they're 30 days old (90 days after you report a problem), the next time any update log arrives, and only the schoolz team members who help with Backpack Capture can read them.
 - **On your computer,** pages already sent are cleared at the start of the next update.
 - **No ads and no analytics.** Besides your children's pages, the only thing it sends schoolz is the update log described above.
 
