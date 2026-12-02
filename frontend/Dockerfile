@@ -45,7 +45,9 @@ RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' \) -exec gzip -9 -
 
 # nginx-unprivileged runs as uid 101 with its pid file and caches in /tmp;
 # it listens on 3000 (nginx.conf.template), which needs no root either.
-FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+# Published as nginx/nginx-unprivileged: the old nginxinc/ repository is
+# archived and gets no more builds.
+FROM nginx/nginx-unprivileged:1.31.10-alpine@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.inc.template /etc/nginx/templates/security-headers.inc.template
