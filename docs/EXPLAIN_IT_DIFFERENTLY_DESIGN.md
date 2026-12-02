@@ -1,5 +1,21 @@
 # "Explain it differently": videos from approved channels (design)
 
+> **Status:** not built. None of the tables, the `video_channel.index`
+> job, `services/youtube_index.py`, `services/video_picks.py`, the
+> `/video-channels` or `.../bucket3/videos` routes, the admin Videos tab
+> or the sheet section exists, and there is no `YOUTUBE_API_KEY`. What the
+> sheet has today (`frontend/src/gradez/components/TaskModal.tsx`): the
+> tier-A suggestion (button **How do I start?**, heading **How to start**;
+> `POST /students/{id}/bucket3/suggestions/assignment/{work_item_id}`,
+> still title + course name only, `services/kids_suggestions.py`), then
+> the help-request menu, whose button reads **I don't know what this is
+> about** (this doc's "Ask the teacher"; the five kinds below are
+> unchanged, `services/help_requests.py`). Tier B ("Suggest a plan") has
+> since been removed. If this is picked up, two details have moved: the
+> Haiku model now rejects `temperature=0` (`services/haiku.py`), and there
+> is no `require_admin` any more; admin routes are gated by
+> `require_permission("<key>")` with a key added to `backend/permissions.py`.
+
 Design only. Nothing here is built yet. It adds to the Kids view v2 /
 Gradez task sheet (`docs/KIDS_VIEW_V2_DESIGN.md` §7,
 `frontend/src/gradez/components/TaskModal.tsx`) and uses the same

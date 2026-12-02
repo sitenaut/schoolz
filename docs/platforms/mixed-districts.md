@@ -53,8 +53,9 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     The faculty page and the principal's-message page name different
     principals.
   - **Cross-cutting**: the NJ DOE CSV is stale for Somerdale (still lists the
-    new superintendent as principal). `staff_roster`/`documents` scans never
-    prune, so changing an id scheme leaves stale rows.
+    new superintendent as principal). `staff_roster` scans never prune (except
+    a location-filtered directory), so changing an id scheme leaves stale rows;
+    `documents.scan` marks what a run no longer finds not current.
   - **Marking periods** (checked by crawling each site, not just the first
     pass): Sterling's are already in its ICS feed (Progress Reports, Report
     Cards, semester end) so no scan. Stratford and Laurel Springs print them in

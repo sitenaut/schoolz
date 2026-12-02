@@ -28,6 +28,10 @@ thing routing looks at.
 | `ticket` | real, but it can wait for daylight | IRM, "schoolz ticket" chain: default notification rules, once | daily |
 | `info` | a trigger worth knowing; nothing to do on its own | email, one per alert name, batched | weekly |
 
+Separately, `scripts/grafana_sync.py:sync_triage` copies every alert on the
+shared stack to the triage desk's webhook (the first route in the tree, with
+`continue`), so the routing above is unchanged by it.
+
 `kind` says what sort of thing fired, which is what decides the tier:
 
 | kind | what it is | default tier |
@@ -42,7 +46,7 @@ actionable alert (the availability SLO) and an email naming the route - not two
 pages for one problem. If a cause fires with no symptom, the system absorbed it.
 
 `component` (`edge`, `api`, `prerender`, `scheduler`, `scans`, `scraper`, `llm`, `auth`,
-`database`, `alexa`, `growth`) is for filtering and grouping; IRM alert groups
+`database`, `backup`, `alexa`, `growth`) is for filtering and grouping; IRM alert groups
 are per alert name + component.
 
 **Managing an alert as informational vs actionable** is therefore one word:
@@ -62,7 +66,7 @@ planned deploy window is a silence on `tier=page`.
 | SLO | objective | counts as good | deliberately excluded |
 |---|---|---|---|
 | API availability | 99.5% | a request answered without a 5xx | `/prerender` (own SLO), CORS preflights |
-| API latency | 95% within 1s | an interactive GET under 1 second | `/chat`, `/admin/*`, scraper and job routes - slow by design |
+| API latency | 95% within 1s | a visitor's interactive GET under 1 second | `/chat`, `/admin/*`, scraper and job routes - slow by design; calls made for crawlers and programs (`traffic="automated"`) |
 | Prerender for crawlers | 99% | a `/prerender` request that returned a page | - |
 | Scan runs | 99% | a run that didn't end in `error` (warnings are finished runs) | skipped runs |
 
@@ -84,8 +88,9 @@ scan SLO. `schoolz-job-failing` reads the database instead and has no such gap.
 - **The web container** (nginx) emits nothing. Its health is inferred from RUM
   and from the outside probe.
 - **Postgres** itself (connections, disk) is only visible from the app's pool.
-- **CloudWatch** rules exist only once a read-only key is in
-  `env/secrets.prod.env` (`GRAFANA_CLOUDWATCH_*`); until then they're skipped.
+- **CloudWatch** rules exist only when the sync is given a read-only key
+  (`GRAFANA_CLOUDWATCH_*`, from the prod vault through
+  `env.op/grafana-sync.prod.env`); without it they're skipped.
 
 ## Alerts
 
@@ -235,7 +240,7 @@ renamed away from `schoolz-web` / `schoolz-api`, or never saved.
 ### schoolz-auth-stalled
 A visitor's auth check never resolved and they saw the Reload fallback. This is
 the supabase-js lock deadlock's signature - see "Supabase auth deadlock" in
-`CLAUDE.md`. Any recent change touching `AuthContext` or `apiFetch` is the suspect.
+`frontend/CLAUDE.md`. Any recent change touching `AuthContext` or `apiFetch` is the suspect.
 
 ### schoolz-chatbot-unavailable
 Chat questions are getting "the assistant isn't available right now". The

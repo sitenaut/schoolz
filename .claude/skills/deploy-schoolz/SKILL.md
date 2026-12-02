@@ -6,7 +6,8 @@ description: Ship committed schoolz changes to production via GitHub - push the 
 # Deploying schoolz to production
 
 schoolz has **no dev/stage tier** - `main` is prod, and `main` only takes
-pull requests whose `backend` and `frontend` checks pass (ruleset `main`).
+pull requests whose `backend`, `frontend` and `images` checks pass (ruleset
+`main`).
 
 ## How a merge deploys (read this first)
 
@@ -18,8 +19,8 @@ pull requests whose `backend` and `frontend` checks pass (ruleset `main`).
    `frontend/**` changed -> `schoolz-web`, neither -> nothing deploys, which
    is correct. An image without a `sha-` label counts as changed.
 3. **backend**, then **frontend**: each remembers the running image, deploys,
-   smoke-checks it (API: `/health`, `/schools`, MCP `initialize` with the real
-   Host; web: `/` and `/gradez`), and **redeploys the previous image** if the
+   smoke-checks it (API: `/health`, `/ready`, `/schools`, MCP `initialize` with
+   the real Host; web: `/` and `/gradez`), and **redeploys the previous image** if the
    deploy or smoke check fails. The backend's `flyctl deploy` migrates first:
    `release_command` in `backend/fly.toml` runs `scripts/release.py` in a
    temporary machine with the app's secrets, before any machine is replaced.
@@ -133,5 +134,5 @@ Live at `https://schoolz.sitenaut.com` and `https://schoolz-api.sitenaut.com`.
 - **`schoolz-api` needs `--proxy-headers --forwarded-allow-ips='*'`** — Fly forwards plain HTTP, so `Location` headers came out `http://` and clients dropped POST bodies on the downgrade. `*` is safe; only fly-proxy reaches the port.
 - **One-off prod scripts** run on the `scheduler` machine (always on), file under `/app`; the filesystem resets on deploy. Never run long scripts on an `app` machine over SSH — SSH doesn't count as traffic and it auto-stops mid-run. `fly ssh console` is intermittently unavailable; retry, don't diagnose.
 - **Private preschools' documents/school-info/staff-roster scans are disabled** — chain websites, never one success, just burst load.
-- **Prerender** (`/prerender`, for crawlers) is single-flighted per path, and serves stale cache if a re-render fails.
+- **Prerender** (`/prerender`, for crawlers) is single-flighted per path. Snapshots live in Postgres (`PrerenderedPage`), so they survive deploys; an expired one is served at once and re-rendered behind it.
 - **Supabase auth**: email signup requires the confirmation click first (reads as "login broken"). Google SSO needs the client ID/secret in Supabase *and* the Supabase callback in the client's redirect URIs.
