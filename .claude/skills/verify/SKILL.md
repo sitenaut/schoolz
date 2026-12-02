@@ -22,6 +22,8 @@ From bash/WSL:
 
 ## 2. Targeted Verification
 
+`verify-local.sh` takes the same targets as its first argument (`health`, `auth`, `backend`, `frontend`). The `backend` and `frontend` targets run only the auth-related tests (`test_account.py`, `test_students.py`; three Vitest files), unless `verify-local.ps1` is given `-TestPath`; the full suites are the commands in the root `CLAUDE.md`.
+
 - **Endpoint Health Only:**
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\scripts\verify-local.ps1 -Target health
@@ -48,4 +50,4 @@ From bash/WSL:
 - **Backend API:** `http://localhost:8000` (Docker container `schoolz-api-local`)
 - **Frontend App:** `http://localhost:5173` (Docker container `schoolz-web-local`)
 - **Scraper:** `http://localhost:8765` (Docker container `schoolz-scraper-1`)
-- **Postgres:** `localhost:5432` (`postgres:postgres`, DB `schoolz`)
+- **Postgres:** `localhost:5432` (`POSTGRES_HOST_PORT` if set; Docker container `schoolz-postgres-local`), user and DB `schoolz`, password `POSTGRES_PASSWORD` from the `schoolz-local` vault

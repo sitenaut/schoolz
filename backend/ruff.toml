@@ -3,13 +3,30 @@
 # and every .py file a pull request touches to the full set below, so the
 # tree gets cleaner one touched file at a time. `ruff check --fix <file>`
 # clears most of what the full set finds (import order, old-style typing).
+# The full set also holds ASYNC (blocking calls inside async code, which stall
+# every request), DTZ (naive datetimes: on Fly `date.today()` is the UTC date,
+# a day ahead of Eastern every evening) and S (flake8-bandit: subprocess, SQL
+# built from strings, pickle/yaml/eval, swallowed exceptions). --fix clears
+# none of those; fix them by hand.
 target-version = "py312"
 line-length = 120
 
 [lint]
-select = ["E", "F", "W", "I", "B", "UP"]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "DTZ", "S"]
 ignore = [
     "E501",  # long lines: thousands today; left to a formatter, if one is ever adopted
     "E741",  # `l` and friends: renaming them churns code for no gain
     "B008",  # Depends(...) in defaults is how FastAPI works
+    "ASYNC109",  # a `timeout` parameter here is handed straight to httpx, not a cancel scope
+    "DTZ007",  # strptime here reads a date or a clock time kept as .date()/.time() or given a zone a line later
+    "S101",  # asserts narrow types and state invariants; nothing runs under -O
+    "S105", "S106", "S107",  # match names like token_type; gitleaks scans every PR for real secrets
+    "S311",  # random only jitters retries and breaks ties; tokens come from `secrets`
+    "S314",  # ElementTree on 3.12 with expat >= 2.4.1 expands no external entities and caps entity bombs
+    "S324",  # sha1 here keys dedup and event ids; passwords, keys and IP codes use bcrypt or sha256
 ]
+
+[lint.per-file-ignores]
+"tests/**" = ["S603"]  # tests run fixed commands
+"alembic/versions/**" = ["S608"]  # f-strings fill in table names and constants; row values are bound parameters
+"scripts/**" = ["S310", "S603", "S607"]  # operator tools, run by hand with the owner's own URLs and commands

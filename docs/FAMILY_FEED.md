@@ -1,5 +1,12 @@
 # Family feed (experimental)
 
+**Status:** shipped as feed `version` 1 and still experimental: super admins
+only, and billz is the only app `KNOWN_APPS` accepts. The connect flow, the
+key's reach, the feed below and Admin → Connected apps are all built and
+match this page. Not built: connections for other families (the privacy page
+has to say so first) and a "changed since" parameter (left out on purpose,
+see Sync).
+
 An app the family uses reads that family's school data from schoolz: the
 children, their schools, school days, each child's schedule, school events
 and newsletter items, schoolwork and grades. The first and only app is
@@ -29,8 +36,8 @@ a person, a chat or the database.
    ```
 
    Only a known app's name is accepted (`KNOWN_APPS`); anything else is
-   `400 {"detail": "Unknown app"}`. Too many open requests from one
-   connection is `429`.
+   `400 {"detail": "Unknown app"}`. Too many open requests (3 from one
+   connection, or 100 in all) is `429`.
 2. Show the person the code and the link
    `https://schoolz.sitenaut.com/admin/connected-apps/approve?code=BCDF-GHJK`.
    They check the code matches and press Connect.
@@ -55,7 +62,8 @@ The key reaches two routes and nothing else:
 | `GET /family/feed` | the feed, below |
 | `POST /family-connections/self/revoke` | `204`; the app's own Disconnect |
 
-On any other route it is `403 {"detail": "A family connection key can only read the family feed"}`.
+On any other route that needs a sign-in it is `403 {"detail": "A family connection key can only read the family feed"}`;
+a public route answers it as an anonymous visitor.
 A key that was disconnected (Admin → Connected apps, or its own revoke) is
 `401 {"detail": "This app isn't connected to schoolz any more"}`: stop and
 connect again. If the approving person is no longer a super admin the feed
@@ -133,13 +141,13 @@ Every item has every top-level field (shortened above). Only `uid`, `kind`,
 
 | kind | uid | one per | in a snapshot when | `status` | `data` |
 |---|---|---|---|---|---|
-| `day` | `day:{school_id}:{date}` | school, weekday | its date is in the window | `open`, `closed`, `early_dismissal`, `delayed` | `label` (a closure's reason), `rotation_day` (`"Day 3"`, `"Day C"` or null), `blocks` (a high school's letters that day) |
-| `schedule` | `schedule:{child_id}:{date}` | child, school day | the next 15 school days from today (up to 21 days), for a child whose school publishes rotation days and who has specials or a Genesis class list | as `day` | `rotation_day`, `timed`, `long_blocks`, `blocks` (`name`, `start_label`, `end_label`, `course_name`, `teacher`, `room`) |
-| `event` | `item:{id}` | dated school or district item | its date is in the window | null | `school_ids`, `scope` (`school` or `district`), `applies_to_grad_years`, `newsletter_url`, `extracted_at` |
+| `day` | `day:{school_id}:{date}` | school, weekday | its date is in the window | `open`, `closed`, `early_dismissal`, `delayed` | `label` (a closure's reason; `"Early dismissal"` or the delay's own title on those days; else null), `rotation_day` (`"Day 3"`, `"Day C"` or null), `blocks` (a high school's letters that day) |
+| `schedule` | `schedule:{child_id}:{date}` | child, school day | the next 15 school days from today (or from `start`, if later), within 21 days and not past `end`, for a child whose school publishes rotation days and who has specials or a Genesis class list | as `day`, never `closed` (closed days are skipped) | `rotation_day` (the calendar's own title, e.g. `"Day 3 (3, 4, 1, LL)"`, where `day` has `"Day 3"`), `timed`, `long_blocks`, `blocks` (`name`, `start_label`, `end_label`, `course_name`, `teacher`, `room`) |
+| `event` | `item:{id}` | dated school or district item | its start date is in the window | null | `school_ids`, `scope` (`school` or `district`), `applies_to_grad_years`, `newsletter_url`, `extracted_at` |
 | `news` | `item:{id}` | undated newsletter item | `extracted_at` is on or after `start` | null | as `event` |
-| `assignment` | `assignment:{id}` | Classroom work in the current marking period (Gradez's to-do) | always | `missing`, `due`, `done`, `no_due_date` | `course_name`, `due_raw`, `done`, `done_source`, `classroom_status`, `points_possible`, `grade`, `teacher_name` |
-| `course_grade` | `course_grade:{child_id}:{code}-{section}:{marking_period}` | class, current marking period | always | null | `course_code`, `course_section`, `marking_period`, `grade_percent`, `last_grade_posted` |
-| `grade` | `grade:{child_id}:{external_uid}` | Genesis assignment with a score or a mark | schoolz first saw it graded (`graded_at`) on or after `start` | `Missing`, `Late`, `Exempt` or null | `course_name`, `course_code`, `course_section`, `marking_period`, `weekday_date` (as Genesis prints it), `score_earned`, `score_possible`, `percent`, `first_seen_at`, `graded_at` |
+| `assignment` | `assignment:{id}` | Classroom work in the current marking period (Gradez's to-do) | always | `missing`, `due`, `done`, `no_due_date` | `course_name` (as Classroom names it, never a guardian's rename), `due_raw`, `done`, `done_source` (`marked` in schoolz, never by whom; `classroom`; `genesis`; or null), `classroom_status`, `points_possible`, `grade` (the matching Genesis grade: `score_earned`, `score_possible`, `percent`, `status`; or null), `teacher_name` |
+| `course_grade` | `course_grade:{child_id}:{code}-{section}:{marking_period}` | class, current marking period (every marking period on file when none is current) | always | null | `course_code`, `course_section`, `marking_period`, `grade_percent`, `last_grade_posted` |
+| `grade` | `grade:{child_id}:{external_uid}` | Genesis assignment with a score or a mark | schoolz first saw it graded (`graded_at`) on or after `start` | `Missing`, `Late`, `Exempt`, `Incomplete`, `Absent` or null | `course_name`, `course_code`, `course_section`, `marking_period`, `weekday_date` (as Genesis prints it), `score_earned`, `score_possible`, `percent`, `first_seen_at`, `graded_at` |
 
 - `title`, `detail`: a `day`'s title says the status ("No school: Thanksgiving
   Recess") and `detail` its hours; a `schedule`'s title is the rotation day
@@ -153,9 +161,11 @@ Every item has every top-level field (shortened above). Only `uid`, `kind`,
 - A district item reaching more than one child's school appears once, with
   `school_id` null and every school in `data.school_ids`.
 - Left out: athletics, high-school class-page activity, staff introductions,
-  lunch menus, merchandise ads, and a high-school item for other classes
-  (`applies_to_grad_years` set and holding none of the `grad_year`s on file
-  for the family's children at that school; null is the whole school).
+  lunch menus, merchandise ads, rotation-day rows (they're the `day`'s
+  `rotation_day`), an item for another type of school, and a high-school
+  item for other classes (`applies_to_grad_years` set and holding none of
+  the `grad_year`s on file for the family's children at that school; null
+  is the whole school, and with no `grad_year` on file nothing is left out).
   Assignments come only once Backpack Capture
   has brought Classroom data for the child (`classroom_seen_at`), grades
   Genesis data (`genesis_seen_at`). `needs_login` is true when a child's
@@ -192,7 +202,8 @@ Hourly is plenty, and please no more often than every 15 minutes. A read
 calls no model, no scraper and no weather service, and is English only.
 The data changes when scans run (district calendars every 12 hours, Smore
 on Mondays and whenever email brings an issue) and when a parent's Backpack
-Capture sends pages (by hand, or every 4 hours if they turned that on).
+Capture sends pages (by hand, or every 4 hours, never 10pm-6am, if they
+turned that on).
 
 ## Testing
 

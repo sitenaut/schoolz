@@ -38,15 +38,15 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     on a span, decoded), and the policy sections by their all-caps headings.
     No late-bus contractor table exists, so the scan does not warn on that.
   - **Rotation**: Harrington Middle runs A/B/C days (`A-DAY`/`B-DAY`/`C-DAY`
-    in its Google Calendar feed, already imported, but as plain events: the
-    rotation regexes only know `Day N`). Hillside's "Letter Day Schedule" is a
+    in its Google Calendar feed, now stored as "Day A"... by
+    `services/rotation_day.py`). Hillside's "Letter Day Schedule" is a
     4-day A-D cycle published as one image-calendar PDF per month on an
     article page linked from its home page; `documents.scan` follows that
     link (`school_documents._find_letter_day_page`) and stores the PDFs as
     `letter_day_schedule` documents. The letters are drawn into the image, so
     nothing is parsed. Other elementaries may do the same (not checked).
   - **Gaps**: no newsletters found (each school has an ArticleArchive news
-    page, not wired), letter days are not parsed into Today, athletics only via the ICS,
+    page, not wired), Hillside's letter days are not parsed into Today, athletics only via the ICS,
     no before/after care, absence is phone-only everywhere
     (unverified for Hartford/Larchmont/Springville), the PTO/district ICS
     feed was skipped.

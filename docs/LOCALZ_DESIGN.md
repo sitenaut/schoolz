@@ -1,7 +1,42 @@
 # Localz — community resources for families in need (design)
 
-Partly built: NJ 211 and ChildCareNJ sources, public search, the
-on-device eligibility check and the provider portal (v1); the rest is design. Localz is a second "view" alongside
+**Status** (checked against the code; the sections below keep the design
+history):
+
+- **Built:** NJ 211 (job `resources.refresh`, daily, which also runs the
+  eligibility reader) and ChildCareNJ (job `resources.childcarenj`, weekly);
+  public browse and search (`routers/resources.py`: categories, search,
+  types, nearby, by-ids, one listing), closest first measured on the device;
+  the on-device "What am I eligible for?" sheet and the encrypted account
+  save; the provider portal v1 with email (decisions, codes, the 90-day
+  `resources.provider_checkin`, the `email.outbox` job) and reviewers' Live
+  listings (edit, hide, delete); our own `localz` listings behind season
+  volunteer places; `search_resources` in the chatbot.
+- **Not built:** `program_rules`, `poverty_guidelines`, `resource_locations`
+  / `resource_service_at_location`, `resource_provenance`,
+  `resource_category_map`, `resource_search_tallies` (no search analytics at
+  all), `GET /resources/rules`, an income question, alerts,
+  `page_extract_sources` / `csv_sources` / `hsds_sources` /
+  `program_rule_watch`, cross-source dedup, the 12/18-month freshness
+  thresholds, the "marked out of date, then taken down" policy that
+  `/localz/providers` and the request form state, any reader for a
+  provider's own website or feed (the choice is only a reviewer flag), a
+  `help` event category, and "hide Localz from my menu".
+- **Differs from the design below:** `backend/resources/` is one module per
+  source (`nj211.py`, `childcarenj.py`) plus `refresh.py`, not a
+  `sources/` / `normalizer.py` / `deduper.py` / `pipeline.py` / `prune.py`
+  layout, and Test fetch covers local events only. Quick exit lands on the
+  schoolz Today page, not another site. The landing page has no "Ask
+  privately" button (the site-wide chat button serves), and Help Now lists
+  211, 988, the NJ domestic violence hotline, the national text line and the
+  child abuse hotline. "Something wrong?" is a link to `/contact` on the home
+  page and each listing page, not a per-card link into
+  `community_submissions`. Cards show no "Last confirmed"; the listing page
+  shows the month and links to its source. "Ask to be listed" is on
+  `/localz/providers` only, not the Contact page. Posted dates are tagged
+  `community-help`.
+
+Localz is a second "view" alongside
 Gradez (`/gradez`): a lightweight app that helps people in South
 Jersey find food, housing, utility, health and family help without asking in
 public and without fighting state websites. Resources are ingested and kept
@@ -82,8 +117,10 @@ fresh by scheduled jobs, the same way `/local` events are
   so its page carries `noindex` (`ResourceDetailOut.indexable`).
 - **Schoolz nav:** the "Local" item becomes **Localz** and links to
   `/localz/`.
-- **Localz nav:** Schoolz (→ `/`, Today) · Events · Food · Housing & Bills ·
-  Health · Kids & Family · Money & Work. **Help Now** (211, 988, NJ domestic
+- **Localz nav:** schoolz (→ `/`, Today) · Find help (`/localz`) · Events ·
+  Food · English · Housing · Health · Family · Money (each category's
+  `navLabel` in `lib/localz.ts`); Legal & Safety and Everyday Needs are
+  tiles on the Localz home. **Help Now** (211, 988, NJ domestic
   violence hotline, child abuse hotline) is a persistent strip, not a tab.
   Legal help, immigrant services, transportation, seniors/disability and
   veterans start as sub-sections and get promoted if usage justifies it.
@@ -110,8 +147,11 @@ fresh by scheduled jobs, the same way `/local` events are
   families) gets none. The migration that seeds a volunteer place records
   the choice in `_CARD_LISTINGS` or `_NO_LISTING`, and
   `tests/test_migration_0145.py` fails for a place with neither.
-- **Quick exit** button on every page (Esc key too): `location.replace` to a
-  neutral site so Back doesn't return. **Document titles stay generic**
+- **Quick exit** button on every page but the provider pages (Esc key too):
+  `location.replace` to the schoolz Today page (`lib/localz.ts`,
+  `QUICK_EXIT_PATH`) so Back doesn't return. Not another site: phones opened
+  one in an app or a new tab, with Localz still open behind it.
+  **Document titles stay generic**
   ("Localz", not "Domestic violence help").
 
 ## Data model (HSDS-aligned)
@@ -134,6 +174,7 @@ service at several locations. Pipeline: `backend/resources/`
 (`nj211.py` adapter, `refresh.py`, `categories.py`); job
 `resources.refresh`; public API `routers/resources.py`
 (`GET /resources/categories`, `POST /resources/search`,
+`POST /resources/types`, `POST /resources/nearby`, `POST /resources/by-ids`,
 `GET /resources/{id}`).
 
 Planned tables (Alembic, additive):
@@ -197,11 +238,11 @@ worth a human look); zero results is a WARNING, not success.
 
 | Shape | Examples | Adapter | Notes |
 |---|---|---|---|
-| **NJ 211 search site** | `search.nj211.org` | `nj211_sources` (see "NJ 211 adapter") | **Best source by far** (~6,300 curated programs, Inform USA accredited). Scraped politely until there's usage to show them; then approach NJ 211 for a formal feed through the 211 National Data Platform, and swap this adapter for `hsds_sources`. If they say no, stop. |
+| **NJ 211 search site** | `search.nj211.org` | the `nj211` params of `resources.refresh` (see "NJ 211 adapter") | **Best source by far** (~6,300 curated programs, Inform USA accredited). Scraped politely until there's usage to show them; then approach NJ 211 for a formal feed through the 211 National Data Platform, and swap this adapter for `hsds_sources`. If they say no, stop. |
 | **HSDS feed / API** | NJ 211 via the NDP later; any HSDS publisher | `hsds_sources` | Same HSDS mapping as the NJ 211 adapter, so switching is a source change, not a model change. |
 | **Licensed directory** | findhelp | `hsds_sources` / CSV | Paid; offers API, CSV and widgets. Fallback if 211 says no. |
 | **Federal datasets** | HRSA health center sites (CSV), SAMHSA FindTreatment locator, USDA summer meal sites | `csv_sources`, `json_api_sources` | Public, structured, stable. Map to HSDS. |
-| **Child care providers** | ChildCareNJ.gov (state-regulated centers and registered family child care, with Grow NJ Kids ratings) | `childcarenj_sources` | **NJ 211 doesn't list individual daycares**, only the help around them (CCR&R subsidy/referral agencies, Early Head Start). See "ChildCareNJ adapter". data.nj.gov's "Licensed Child Care Centers" (`cru5-4rmm`) is from 2019: not usable. |
+| **Child care providers** | ChildCareNJ.gov (state-regulated centers and registered family child care, with Grow NJ Kids ratings) | the `childcarenj` params of `resources.childcarenj` | **NJ 211 doesn't list individual daycares**, only the help around them (CCR&R subsidy/referral agencies, Early Head Start). See "ChildCareNJ adapter". data.nj.gov's "Licensed Child Care Centers" (`cru5-4rmm`) is from 2019: not usable. |
 | **Food pantry locators** | Food Bank of South Jersey's zip locator, Plentiful directory | `listing_page_sources` / per-platform adapter | Hours change weekly; refresh daily. Check each platform's terms; prefer asking FBSJ for an export. foodbanksj.org's robots.txt refuses AI crawlers by name and AI training but allows the rest, and its firewall turns AI tools away: read it with plain code and schoolz's own User-Agent (`schoolz-localz/1.0`), never a model, and a few requests apart (the third page in a row got a 403). Its Events Calendar REST API answers that client; the Tribe adapter would need that User-Agent, since it sends a browser's. |
 | **Static government pages** | DCF Family Success Centers list, county Boards of Social Services, county Code Blue pages, DCA program pages | `page_extract_sources` (render → Claude extraction to HSDS) | Low volume, high value. Store the page hash; only re-extract on change. |
 | **Program rules** | SNAP/WIC/NJ FamilyCare income charts, LIHEAP/USF season dates, HHS poverty guidelines | `program_rule_watch` | **Never auto-applied.** The job hashes each source page; a change opens an admin review item ("NJ FamilyCare chart changed") and the admin enters the new table. Wrong thresholds tell people they don't qualify. |
@@ -360,8 +401,9 @@ closures, what's in stock), which no scraped source keeps current.
 Migration 0107; rules in `backend/resources/portal.py` and
 `resources/ownership.py`; routers `routers/provider_portal.py`
 (`/provider-portal/*`) and `routers/admin_resources.py`
-(`/admin/resources/*`); pages `frontend/src/pages/localz/providers/` and
-`pages/LocalzReview*Page.tsx`; tests `backend/tests/test_provider_portal.py`.
+(`/admin/resources/*`); pages `frontend/src/pages/localz/providers/`,
+`pages/LocalzReview*Page.tsx` and `pages/LocalzListingAdminPage.tsx`; tests
+`backend/tests/test_provider_portal.py`.
 
 - **Tables:** `resource_onboarding_requests` (the form as JSON, the private
   address encrypted beside it, contact person, checklist, decision),
@@ -821,11 +863,12 @@ plain words, no red):
 
 **Deferred**, and why:
 
-- **Alerts** (no outbound email yet): `alerts_enabled`/`alert_frequency`
+- **Alerts** (not built; outbound email exists since migration 0111, used
+  only for providers): `alerts_enabled`/`alert_frequency`
   exist and default off, the `services_alerts` and `services_alerts_named`
   purposes are defined but can't be granted (400), no job, no toggles.
 - **Inactivity expiry**: only `last_used_at` is kept. The 12-month email
-  and 30-day delete need the email provider and come with the alerts job.
+  and 30-day delete come with the alerts job.
   The consent screen promises "until you delete it", so adding expiry is a
   `POLICY_VERSION` bump.
 - **"Your saved info was updated" email** and a short session for the
@@ -877,7 +920,7 @@ Two tiers, so "save it" doesn't have to mean "give us your data":
   `guardian_matched` flow, or the chatbot's personal tools for another
   user.
 - Inactivity: 12 months without use → email asking to keep it; no answer
-  in 30 days → deleted. (Not built: waits for the email provider; see
+  in 30 days → deleted. (Not built: comes with the alerts job; see
   "What's built".)
 - **Backups:** the nightly `pg_dump` (docs/BACKUPS.md) contains the
   encrypted blob. It's still unreadable without `DATA_ENCRYPTION_KEYS`,
@@ -886,15 +929,14 @@ Two tiers, so "save it" doesn't have to mean "give us your data":
 
 ### Alerts
 
-Not built yet (no outbound email); the columns and consent purposes exist,
-off.
+Not built yet; the columns and consent purposes exist, off.
 
 - A scheduled job (`resources.alerts`) decrypts each opted-in profile in
   memory, runs the same matcher against services first seen since the last
   run, and sends a digest (weekly by default, daily optional).
-- **The backend has no outbound email today** (Supabase sends auth mail).
-  This needs a transactional provider (Postmark, Resend, or SES) with
-  open/click tracking **off**, and a 1Password secret.
+- **Outbound email exists now** (Gmail SMTP, `services/mailer.py`, migration
+  0111, provider emails only; Supabase sends auth mail). Alerts would use it,
+  with open/click tracking **off**.
 - **Email content is deliberately generic**: subject "New on schoolz this
   week", sender "schoolz". The body says "There are 3 new programs that
   may fit your saved profile — sign in to see them" and lists no program
@@ -947,7 +989,8 @@ or reconstruct one person's session.
   never the free text (it's where people write "my husband hits me").
 - A shelter-looking listing's address stays out of chat answers even when NJ
   211 published it (`_HIDDEN_SHELTER_RE`, `mcp_server.py`).
-- Chat goes to Anthropic, and the chat panel says so. Check that the account's data
+- Chat goes to Anthropic; the chat panel says chats go to "our AI provider"
+  and `/privacy` names Anthropic. Check that the account's data
   retention terms are acceptable for this content before launch; signed-in
   Localz chats should use the same provider setting as signed-in schoolz
   chats (children's data), not the anonymous one.
