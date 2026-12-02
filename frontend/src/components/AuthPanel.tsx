@@ -128,12 +128,14 @@ export function AuthPanel({
         {mode === "login" ? (
           <label>
             {IS_SUPABASE_AUTH ? t("Email") : t("Username or email")}
+            {/* eslint-disable-next-line jsx-a11y-x/no-autofocus -- a sign-in form's first field, where every visitor starts */}
             <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus />
           </label>
         ) : (
           <>
             <label>
               {t("Email")}
+              {/* eslint-disable-next-line jsx-a11y-x/no-autofocus -- the same, for registering */}
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
             </label>
             {!IS_SUPABASE_AUTH && (
