@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("JWT_SECRET", "test-secret")
 os.environ.setdefault("AUTH_MODE", "local")
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -21,9 +21,12 @@ UTC = UTC
 
 
 def _event(uid, title, school_slug, when=None):
+    # A month ahead of today: a fixed date drops out of the school page's
+    # upcoming content once it passes, and the test fails on every PR.
+    upcoming = (datetime.now(UTC) + timedelta(days=30)).replace(hour=19, minute=0, second=0, microsecond=0)
     return RawEvent(
         source="ludus_test", source_event_id=uid, title=title,
-        start_time=when or datetime(2026, 12, 1, 19, 0, tzinfo=UTC),
+        start_time=when or upcoming,
         url="https://example.com/tickets", school_slug=school_slug,
     )
 
