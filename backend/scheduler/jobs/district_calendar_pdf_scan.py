@@ -38,8 +38,11 @@ async def run(db: AsyncSession, params: dict) -> str | None:
     }
     # The uid carries the file's content hash, so unchanged bytes mean the
     # rows are already right - skip the model call every 12h.
-    schools = (await db.execute(select(School.name, School.short_name, School.school_type).where(School.district_id == district.id))).all()
-    if any(uid.startswith(f"{svc.UID_PREFIX}:{digest}:") for uid in existing):
+    schools: list[tuple[str, str | None, str | None]] = [
+        (r.name, r.short_name, r.school_type)
+        for r in (await db.execute(select(School.name, School.short_name, School.school_type).where(School.district_id == district.id))).all()
+    ]
+    if any(uid and uid.startswith(f"{svc.UID_PREFIX}:{digest}:") for uid in existing):
         # Narrowing rules learn new wordings ("(High School)", Carteret) after
         # a file was read: apply them to the stored rows, never widening one.
         # The description is the calendar's printed text, which build_items
