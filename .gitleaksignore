@@ -1,0 +1,4 @@
+# Reviewed false positives for the CI secrets scan (gitleaks reads this file
+# from the repo root). One fingerprint per line: commit:file:rule:line.
+# A placeholder API key in a test, replaced in the next commit (PR #619).
+e60a14b4abf0e14674e9bb03e18100af8914b5b6:backend/tests/test_resources_federal.py:generic-api-key:34
