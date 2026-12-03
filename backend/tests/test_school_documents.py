@@ -219,6 +219,44 @@ def test_extensionless_link_that_serves_a_file_is_kept_without_rendering_it(monk
     assert rendered == ["https://www.lrhsd.org/"]
 
 
+def test_a_link_a_browser_downloads_behind_a_bot_check_is_kept(monkeypatch):
+    # Lenape Regional again, 2026-12-03: Cloudflare now 403s the plain probe,
+    # so only the render sees the file, as "Download is starting".
+    import asyncio
+
+    import httpx
+
+    import scraper_client
+    from services import school_documents
+
+    home = '<html><body><a href="/students/student-handbook">Student Handbook 2026-2027</a></body></html>'
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        school_documents.httpx,
+        "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(lambda r: httpx.Response(403, text="Just a moment...")), **kw),
+    )
+
+    async def fake_fetch_html(url, **kw):
+        if url.rstrip("/") == "https://www.lrhsd.org":
+            return {"html": home, "title": "Home"}
+        req = httpx.Request("POST", "http://scraper/fetch-html")
+        raise httpx.HTTPStatusError("bad gateway", request=req, response=httpx.Response(
+            502, request=req, text='{"detail":"Playwright fetch failed: Page.goto: Download is starting"}'))
+
+    monkeypatch.setattr(scraper_client, "fetch_html", fake_fetch_html)
+
+    docs = asyncio.run(school_documents.discover_from_website("https://www.lrhsd.org"))
+    assert docs == [
+        {
+            "title": "Student Handbook 2026-2027",
+            "url": "https://www.lrhsd.org/students/student-handbook",
+            "academic_year": "2026-2027",
+            "doc_type": "handbook",
+        }
+    ]
+
+
 def test_find_doc_anchors_skips_fragment_and_scheme_links():
     from services.school_documents import _find_doc_anchors
     html = ('<a href="#">Student Handbook</a><a href="javascript:void(0)">Handbook</a>'

@@ -166,7 +166,7 @@ async def test_an_unchanged_pdf_narrows_stored_rows_by_newer_rules(monkeypatch):
         ])
         row = SchoolContentItem(
             scope="district", district_id=district.id, category="event", is_all_day=True, source=district_calendar_pdf.SOURCE,
-            title="Early Dismissal - High School Only", start_date=datetime(2026, 10, 22),
+            title="Early Dismissal - High School Only", start_date=datetime(2026, 10, 22, tzinfo=district_calendar_pdf.TZ),
             external_uid=f"{district_calendar_pdf.UID_PREFIX}:{digest}:2026-10-22:x",
         )
         db.add(row)
@@ -193,3 +193,44 @@ def test_a_title_naming_schools_by_their_shortened_initials_is_for_those_schools
     assert school_types_from_title("EVERY SCHOOL HAS AN EARLY DISMISSAL", audubon) is None
     assert school_types_from_title("No School/Elementary Conferences & AHS In-Service", audubon) is None
     assert school_types_from_title("Early Dismissal Staff & Students", audubon) is None
+
+
+@pytest.mark.anyio
+async def test_a_calendar_address_a_browser_downloads_behind_a_bot_check(monkeypatch):
+    # Washington Township and Waterford, 2026-12-03: the tracked address is a
+    # Finalsite file behind Cloudflare. A plain GET gets the challenge, and a
+    # render fails "Download is starting" on every scraper.
+    import httpx
+
+    import scraper_client
+    from services import district_calendar_pdf
+
+    url = "https://www.wtps.org/fs/resource-manager/view/8c8a5595"
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        district_calendar_pdf.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(lambda r: httpx.Response(403, text="Just a moment...")), **kw),
+    )
+
+    async def render(page_url, accept, timeout_ms=20_000):
+        req = httpx.Request("POST", "http://scraper/fetch-html")
+        raise httpx.HTTPStatusError("bad gateway", request=req, response=httpx.Response(
+            502, request=req, text='{"detail":"Playwright fetch failed: Page.goto: Download is starting"}'))
+
+    asked = []
+
+    async def raw(file_url, timeout_ms=45_000, via="request"):
+        asked.append((file_url, via))
+        return b"%PDF-1.7 calendar"
+
+    monkeypatch.setattr(scraper_client, "fetch_html_from_any", render)
+    monkeypatch.setattr(scraper_client, "fetch_raw_bytes", raw)
+    assert await district_calendar_pdf.fetch_pdf(url) == (url, b"%PDF-1.7 calendar")
+    assert asked == [(url, "page")]
+
+    async def not_a_pdf(file_url, timeout_ms=45_000, via="request"):
+        return b"PK\x03\x04 a spreadsheet"
+
+    monkeypatch.setattr(scraper_client, "fetch_raw_bytes", not_a_pdf)
+    with pytest.raises(ValueError, match="isn't a PDF"):
+        await district_calendar_pdf.fetch_pdf(url)
