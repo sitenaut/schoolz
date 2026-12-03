@@ -67,8 +67,9 @@ Don't want Genesis read? Press **Don't read Genesis**.
 ## Run an update
 
 1. Press **Update schoolz**.
-2. A new Chrome window opens in front, with a red bar across the top that says Backpack Capture is updating schoolz. **Leave that window open and in front.** Other windows next to it are fine. Chrome doesn't load pages in a window that's covered or minimized, so the update waits until you bring it back.
-3. The window closes by itself when it's done. That's usually a few minutes. With many classes it can take longer.
+2. A new tab opens next to the one you're on, with a red bar across the top that says Backpack Capture is updating schoolz. Genesis is read in that tab in the background, so you can keep working in yours.
+3. For Google Classroom the tab comes to the front. **Leave it open and in front until it closes.** Chrome doesn't load Classroom in a tab it isn't showing, so if you switch to another tab or minimize the window, the update waits until you bring it back.
+4. The tab closes by itself when it's done, and you're back on the tab you started from. That's usually a few minutes. With many classes it can take longer.
 
 What it does, in order:
 
@@ -78,13 +79,13 @@ What it does, in order:
 
 While it runs, the panel says **Updating…**, what it's doing, and how far along it is (for example, "Class 2 of 7"). You'll also see:
 
-- **Show the update window**, to bring the window back to the front.
-- **Stop**, to end the update early. The red bar in the window has a **Stop** button too. Whatever it already read is still sent.
-- **Waiting for its window**, if the window is covered or minimized. Bring it to the front and the update carries on.
+- **Show the update tab**, to bring the tab back to the front.
+- **Stop**, to end the update early. The red bar in the tab has a **Stop** button too. Whatever it already read is still sent.
+- **Waiting for its tab**, if another tab is in front of it during Classroom, or its window is covered or minimized. Bring it to the front and the update carries on.
 
 ### If it needs you
 
-The update window may ask you something. It waits up to 10 minutes for an answer.
+The update tab may ask you something; it comes to the front when it does. It waits up to 10 minutes for an answer.
 
 - **Genesis is asking for a sign-in.** Press **Sign in to Genesis** and sign in on Genesis's own page. The update carries on by itself afterwards. Or press **Skip Genesis this time**.
 - **Google is asking for a sign-in.** Google wants a sign-in for one of the accounts in this Chrome. Choose:
@@ -98,7 +99,7 @@ If Backpack Capture can't tell whose Google account it found, the panel asks **W
 
 ### When it's done
 
-The window closes, and the panel says **Sending to schoolz…** for a moment. Then it shows something like:
+The tab closes, and the panel says **Sending to schoolz…** for a moment. Then it shows something like:
 
 - "Update finished at 2:14 PM"
 - "Last sent to schoolz: 2:14 PM (12 pages)"
@@ -118,7 +119,7 @@ Tick **Keep updating every 4 hours** in the panel, and Backpack Capture updates 
 
 - It runs while Chrome is open and the computer is awake.
 - It never runs between 10pm and 6am.
-- Each time, an update window opens in front for a few minutes and closes by itself. Leave it on screen until it does.
+- Each time, it opens a tab of its own: Genesis is read in the background, then the tab comes to the front for Classroom for a few minutes and closes by itself. Leave it on screen until it does.
 - If the computer was asleep when an update was due, it runs within the hour after the computer wakes up.
 - It doesn't start while you're capturing pages by hand (see [Questions](#questions)).
 
@@ -149,7 +150,7 @@ When the last update ran into trouble, My family shows a card that starts "Backp
 
 - Google asked to sign in to your child's account again. Sign in, then press **Update schoolz**.
 - Your child's Google account wasn't in this Chrome this time, though it was before. Check it's still signed in.
-- The update stopped early because its window was closed. Press **Update schoolz** and leave the window open until it closes by itself.
+- The update stopped early because its tab was closed. Press **Update schoolz** and leave the tab open until it closes by itself.
 - None of the children in Genesis matched a child on schoolz by first and last name. Check your child's name on My family matches the school's.
 - Genesis wasn't read because this browser hasn't been allowed to read it yet. Open Backpack Capture and press **Allow Genesis**.
 
@@ -208,8 +209,8 @@ Yes. Every guardian linked to your child on schoolz sees the same schoolwork. On
 **Will it turn in work or change anything at school?**
 No. It only reads pages. It never turns in work or sends messages in Classroom or Genesis.
 
-**Why does it open its own window?**
-Classroom only loads what's on screen. A window in front lets it see every class, and lets you answer if Google asks for a sign-in.
+**Why does its tab come to the front?**
+Classroom loads a class's list as the page scrolls, and Chrome doesn't draw a tab that's in the background, so the list would stop at its first few items. In front, it sees every class, and you can answer if Google asks for a sign-in. Genesis pages arrive complete, so Genesis is read with the tab in the background.
 
 **What's under More?**
 Extra tools. **Start capture** saves pages as you browse them, for pages the update doesn't read yet, such as the Genesis schedule. Press **Start capture**, open the pages, press **End capture**, then press **Send to schoolz**. **Export capture** saves the pages to a file on your computer instead.

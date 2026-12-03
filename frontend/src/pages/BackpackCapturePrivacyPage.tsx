@@ -27,7 +27,7 @@ export function BackpackCapturePrivacyPage() {
         path="/backpack-capture/privacy"
       />
       <h2>Backpack Capture Privacy Policy</h2>
-      <p className="note">Effective December 2, 2026 · Applies to version 0.16.2</p>
+      <p className="note">Effective December 3, 2026 · Applies to version 0.17.0</p>
 
       <p>
         Backpack Capture is a Chrome extension, separate from schoolz's own website, that reads the Google
@@ -296,7 +296,7 @@ export function BackpackCapturePrivacyPage() {
           server.
         </li>
         <li>
-          <strong>Update schoolz</strong> (named Update now before version 0.16.0) - opens Classroom in its own window, finds your children's Google
+          <strong>Update schoolz</strong> (named Update now before version 0.16.0) - opens a tab of its own (its own window before version 0.17.0), reads Genesis there in the background, brings the tab to the front for Classroom, finds your children's Google
           accounts (see above), walks their classes the same way a capture session does, and sends what's
           new to your own schoolz family account: every page captured since the last send, including pages you
           captured by hand from any Google account (schoolz keeps only those it can match to one of your
