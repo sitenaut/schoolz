@@ -1,5 +1,37 @@
 # Bucket 3: capturing Google Classroom / Genesis via a logged-in browser
 
+> **Status:** the approach shipped, and the boundary in "What this is not"
+> was revisited. It is now a schoolz feature: the **Backpack Capture**
+> Chrome extension (its own repo, `backpack-capture`; Chrome Web Store)
+> reads the pages a parent's Chrome is already signed into and publishes
+> them to the parent's schoolz account, and **Gradez** (`/gradez`) shows
+> the result. The comment above `Bucket3Capture` in `backend/models.py`
+> records the product decision that reversed "not something to build into
+> the schoolz backend"; the boundary kept is per-request auth plus guardian
+> ownership. Where the built version differs from this note:
+> - **Extraction calls no model.** The pages are parsed by deterministic
+>   code (`backend/services/bucket3_extract.py`, a port of the extension's
+>   prototype parser), not a Claude pass like `content_extractor.py`'s;
+>   `/privacy` says so ("read by our own code, not by an AI service").
+> - **It can run without a person present, within limits.** Automatic
+>   updates are optional and off by default: every four hours, never
+>   10pm–6am, and only in a Chrome where the sessions are already live. It
+>   never signs in to Google; an expired sign-in stops the walk and
+>   notifies the parent (`routers/bucket3.py`, `capture-status`). An
+>   optional Genesis sign-in helper can sign in to Genesis
+>   (`/backpack-capture/privacy`). The extension's own code isn't in this
+>   repo, so its behaviour is described from that page, not verified here.
+> - **The open questions are answered:** a parent presses **Update schoolz**
+>   (or turns on automatic updates); the extension walks each child's
+>   Classroom and Genesis pages itself; the consolidated view is stored
+>   durably in schoolz (`bucket3_captures` keeps the reduced text for
+>   re-reading; `child_work_items`, `child_grade_entries` and related
+>   tables hold what's read from it), not on the parent's machine.
+> - Connecting the extension to an account uses a device flow approved at
+>   `/connect` (`routers/capture_devices.py`), and its key reaches only the
+>   routes in `auth.CAPTURE_KEY_ROUTES`. A file exported from the extension
+>   can also be imported from Gradez's data sheet.
+
 `docs/DISTRICT_COMMUNICATION_REPORT.md` splits what a family needs into three
 buckets and says schoolz deliberately stops before the third one: *"a child's
 individual educational world — communication with their specific teachers,
@@ -39,9 +71,10 @@ The workflow that actually produced usable data:
 2. A desktop app (Claude Desktop) listens locally and captures the fully
    *rendered* page — not a raw HTTP fetch of the URL, the same DOM the human
    is looking at, including everything React/Classroom's client-side JS
-   painted in after login. A real capture from this workflow is saved at
-   `../englishClassroomstream.html` (+ its `_files/` sibling folder of
-   images/scripts/fonts) — a complete-page save of a Classroom stream view,
+   painted in after login. A real capture from this workflow was saved by
+   hand (kept outside the repo, since it is a real child's page, with its
+   `_files/` sibling folder of images/scripts/fonts) — a complete-page save
+   of a Classroom stream view,
    confirmed to contain real assignment titles, due dates ("due Tomorrow",
    "due Friday"), and per-item Classroom metadata (`aria-label="Assignment:
    ..."` etc.) for every post in the stream.

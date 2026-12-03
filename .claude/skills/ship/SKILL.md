@@ -8,7 +8,7 @@ user-invocable: true
 
 Invoking this skill (or saying "ship it") is the user's explicit go-ahead for
 the whole chain, including the commit, the merge to `main` (which is prod) and
-the deploy. Deploy mechanics and the workflow-chaining gotcha live in
+the deploy. Deploy mechanics live in
 `.claude/skills/deploy-schoolz/SKILL.md`; read it if anything below is unclear.
 
 ## 0. Every branch, commit and PR names its Claude session
@@ -39,9 +39,12 @@ by file to find out which.
 - `git status --short` and `git diff --stat`. Stage files **by name**, never
   `git add -A`. Leave out anything unrelated, scratch files, or anything that
   could hold a secret (`env/`, `.env*`).
-- Run what the change touches, in Docker for the backend:
-  - backend: `docker exec schoolz-api-local sh -c 'cd /app && python -m pytest -q'`
-  - frontend: `cd frontend && npm run test && npm run build`
+- Run what the change touches, in Docker for the backend. CI lints too and
+  fails the PR on it:
+  - backend: `docker exec schoolz-api-local sh -c 'cd /app && python -m pytest -q'`,
+    and `ruff check <each changed .py file>` in the same container (paths
+    relative to `backend/`)
+  - frontend: `cd frontend && npm run lint && npm run test && npm run build`
 - Stop and report if anything new fails. Don't ship red.
 
 ## 2. Commit

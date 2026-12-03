@@ -1,13 +1,58 @@
 # High school class pages — design notes
 
+> **Status:** mostly built (migration `0050_hs_class_pages`). The design
+> below is kept as written; this note says where the built version differs.
+>
+> - **Shipped:** `SchoolContentItem.applies_to_grad_years`, also filled at
+>   save from a title naming an enrolled class ("Class of 2028", "2027 Senior
+>   Trip": `models._grad_years_from_title`, `services/class_years.py`,
+>   migration `0152`); `SchoolClassYear`, created lazily on first read, with
+>   `grade_level_principal_staff_ids` as a list; `ClassPayment` and
+>   `ClassPaymentTick` (per account, keyed on `user_id`); `Student.grad_year`;
+>   the page at `/schools/{slug}/class-of-{year}`
+>   (`frontend/src/pages/schools/SchoolClassYearPage.tsx`, API
+>   `routers/class_years.py` under `/schools/{school_id}/class-years`); class
+>   chips on the school page and the `/schools` list; "Class of …" labels and
+>   grad-year narrowing in `GET /calendar` and the family feed.
+> - **Sources (Tiers 0–2)** shipped as three opt-in `School` URL fields, not
+>   `School.ics_feeds`: `activities_calendar_ics_url` (job
+>   `hs_class_calendar.scan`, every 12 h), `announcements_doc_url` (job
+>   `hs_announcements.scan`, every 2 h on weekdays), `activities_site_url`
+>   (job `hs_activities_site.scan`, daily). Their rows (`source` =
+>   `school_ics`, `hs_announcements`, `hs_activities_site`:
+>   `class_years.CLASS_PAGE_SOURCES`) stay out of the general calendar and the
+>   school page unless the Calendar's "Show club & interest meetings" box is
+>   ticked (`include_class_sources=true`), and are always on the class page.
+>   Cherry Hill West's year-at-a-glance Google Doc is read separately
+>   (`School.events_doc_url`, `services/school_events_doc.py`) as school-wide
+>   items.
+> - **Not built:** Tier 3 (payment-ladder extraction: `ClassPayment` rows are
+>   entered by an admin through the API, with no form and no parser); Tier 4
+>   (linked Drive PDFs, Docs and Sheets, vendor filtering); Tier 2's per-page
+>   content hash (every page goes to the model on every run); the
+>   announcements' `Day N` cross-check and `(date, club, room)` dedup (rows
+>   upsert on title + date); cross-source claiming and retiring vanished
+>   events for the school ICS feed; the type-aware action row and the Today
+>   card's LB1/LB2 line (§5.2–5.3); deriving `grad_year` from Genesis (it is
+>   typed on My family only); anything in Gradez (§7).
+> - **The page differs from the §4 sketch:** its sections are Next for this
+>   class, Money & deadlines (a closed payment you haven't ticked is struck
+>   through), Dates for this class, Deadlines, Who to ask, a class Instagram
+>   link and a collapsed "More for this class". There is no PaySchools
+>   button and no forms, FAQ or letters section. The class strip highlights
+>   your own child's class rather than listing it first.
+>
+> Staff names and emails from the original crawl were replaced by roles
+> (the repo is public).
+
 Source of the analysis: Cherry Hill East's Activities site,
 `https://sites.google.com/chclc.org/cheactivities/home` (19 pages, crawled
 2026-09-22), plus everything it links to.
 
 ## 1. What's actually there
 
-The site is maintained by the Activities office (Holly Sassinsky,
-coordinator; Debbie Barr, secretary) and is the only place a lot of this
+The site is maintained by the Activities office (its coordinator and
+secretary) and is the only place a lot of this
 information exists. Inventory, with the shape of each source:
 
 | Source | Shape | Auth | Notes |
@@ -83,7 +128,7 @@ The page entity. One row per `(school_id, grad_year)`.
 ```
 school_id, grad_year
 label                 # "Seniors" / "Juniors" / … — derived, but overridable
-grade_level_principal_staff_id
+grade_level_principal_staff_id   # built as a JSON list, grade_level_principal_staff_ids
 advisor_staff_ids     # JSON list; East has two per class
 instagram_url         # every class has its own, e.g. ch.east2027
 source_page_url       # the Google Sites page this was built from
@@ -98,7 +143,7 @@ Route: `/schools/{slug}/class-of-{year}`. Public like every other read.
 ### 3.3 `Student.grad_year: int | None`
 
 Needed to default a signed-in guardian to the right class. Typed on My
-Children, or derived from a Genesis grade level using the same Jul–Jun
+family, or derived from a Genesis grade level using the same Jul–Jun
 school-year boundary the rest of the app already uses. Null is fine — the
 page still works, the class picker just has no default.
 
@@ -158,10 +203,10 @@ photos, per the product call.
 │    ~~Free t-shirt size — closed Aug 6~~                           │
 │                                                                   │
 │  ▸ WHO TO ASK                                                     │
-│    Grade-level principal · Mrs. Kate Pereira, Ms. Genene Barnes   │
-│    Class advisors · Dr. Kathy Lewis, Mrs. Jaclyn Walker           │
-│    Trip questions · hsassinsky@chclc.org                          │
-│    Payments · dbarr@chclc.org (A015, across from the nurse)       │
+│    Grade-level principal · (two names)                            │
+│    Class advisors · (two names)                                   │
+│    Trip questions · (activities coordinator's email)              │
+│    Payments · (activities secretary's email, office room)         │
 │                                                                   │
 │  ▾ FAQ                                                            │
 │  ▾ Letters & documents                                            │
@@ -221,13 +266,16 @@ ports over almost unchanged: `external_uid` for re-scan idempotency,
 bidirectional cross-source claiming so a newsletter-sourced row isn't
 doubled.
 
-- New: `School.ics_feeds`, job kind `school_calendar.scan`.
+- New: `School.ics_feeds`, job kind `school_calendar.scan` (built as
+  `School.activities_calendar_ics_url` and `hs_class_calendar.scan`).
 - Fields present and useful: `SUMMARY`, `DTSTART`, `LOCATION` (literally
   `ROOM B233`), `DESCRIPTION` (some HTML, needs stripping).
 - **Tag these `source="school_ics"` and default them OFF in the general
   calendar.** Thirty club interest meetings is exactly the "too much detail
   for the general calendar" problem. Precedent exists: "Show day rotation"
-  and "Exclude district" are both shared filters in `lib/mySchools.tsx`.
+  (Calendar page state) and "Exclude district" (a shared filter in
+  `lib/mySchools.tsx`). Built as the Calendar page's own "Show club &
+  interest meetings" checkbox.
 
 ### Tier 1 — the Morning Announcements doc (the richest source)
 
@@ -342,7 +390,8 @@ information.
 ## 8. Open questions
 
 - Does the Genesis capture carry a grade level we can derive `grad_year`
-  from, or does it have to be typed once on My Children?
+  from, or does it have to be typed once on My family? (As built: typed on
+  My family.)
 - The Activities site is one school's. Cherry Hill West presumably has an
   equivalent; the parsers should be built per-source-shape (Google Sites,
   Google Doc announcements, public ICS), not per-school, so West drops in.

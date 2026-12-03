@@ -21,6 +21,14 @@ from services.school_today import LOCAL_TZ, build_today
 
 ES = {"X-Schoolz-Lang": "es"}
 FUTURE = datetime.now(UTC) + timedelta(days=3)
+
+
+def _a_wednesday_ahead() -> date:
+    """Next week's Wednesday. Translation skips items that ended over 45 days
+    ago by the real clock (content_translation._MAX_AGE), so these tests'
+    fixed October dates stopped being translated on 2026-11-29."""
+    today = datetime.now(LOCAL_TZ).date()
+    return today + timedelta(days=7 + (2 - today.weekday()) % 7)
 # conftest stops the worker starting under pytest; one test starts it for real.
 _REAL_START_WORKER = ct._start_worker
 
@@ -278,7 +286,7 @@ async def test_today_in_spanish_uses_translated_closure_reason_and_spanish_label
 
     monkeypatch.setattr(ct, "_call_model", fake)
     run = uuid.uuid4().hex[:8]
-    today = date(2026, 10, 14)  # Wednesday
+    today = _a_wednesday_ahead()
     async with database.SessionLocal() as db:
         school = School(name=f"Today ES {run}", slug=f"today-es-{run}", school_type="elementary")
         db.add(school)
@@ -286,8 +294,8 @@ async def test_today_in_spanish_uses_translated_closure_reason_and_spanish_label
         def at(d):
             return datetime.combine(d, datetime.min.time(), LOCAL_TZ)
 
-        db.add(SchoolContentItem(scope="school", school_id=school.id, category="event", title="SCHOOLS CLOSED - Fall Recess", start_date=at(date(2026, 10, 15)), is_all_day=True, is_current=True))
-        db.add(SchoolContentItem(scope="school", school_id=school.id, category="event", title="Back to School Night", start_date=at(date(2026, 10, 16)), is_all_day=True, is_current=True))
+        db.add(SchoolContentItem(scope="school", school_id=school.id, category="event", title="SCHOOLS CLOSED - Fall Recess", start_date=at(today + timedelta(days=1)), is_all_day=True, is_current=True))
+        db.add(SchoolContentItem(scope="school", school_id=school.id, category="event", title="Back to School Night", start_date=at(today + timedelta(days=2)), is_all_day=True, is_current=True))
         db.add(SchoolContentItem(scope="school", school_id=school.id, category="event", title="Day 4", start_date=at(today), is_all_day=True, is_current=True))
         await db.commit()
 
@@ -307,7 +315,7 @@ async def test_today_in_spanish_uses_translated_closure_reason_and_spanish_label
     assert night.title == "Noche de regreso a clases" and night.translated
     en_night = next(i for i in en.upcoming if i.title == "Back to School Night")
     assert not en_night.translated
-    assert es.date == en.date == "2026-10-14"  # shape and dates identical
+    assert es.date == en.date == today.isoformat()  # shape and dates identical
     assert len(calls) == 1  # one model call covers the closure, alert and upcoming items
 
 
@@ -317,7 +325,7 @@ async def test_a_translated_delay_label_never_comes_from_another_grade_spans_tit
     # English labelled the day with its own, Spanish with the K-8 one's.
     monkeypatch.setattr(ct, "_call_model", _fake_model([]))
     run = uuid.uuid4().hex[:8]
-    day = date(2026, 10, 15)
+    day = _a_wednesday_ahead() + timedelta(days=1)  # a Thursday, week[3]
     async with database.SessionLocal() as db:
         school = School(name=f"Delay HS {run}", slug=f"delay-hs-{run}", school_type="high")
         db.add(school)

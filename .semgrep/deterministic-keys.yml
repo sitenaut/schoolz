@@ -1,0 +1,20 @@
+rules:
+  - id: builtin-hash-is-per-process
+    message: >-
+      Python's hash() of a str is salted per process (PYTHONHASHSEED), so two
+      processes, or one after a restart, get different numbers. An
+      advisory-lock key built from it never excluded the other process
+      (backend/scheduler/CLAUDE.md). Use hashlib (sha256 of the id) for any
+      key that must agree across processes or runs.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/"
+      exclude:
+        - "/backend/tests/"
+    patterns:
+      - pattern: hash(...)
+      - pattern-not-inside: |
+          def __hash__(...):
+            ...

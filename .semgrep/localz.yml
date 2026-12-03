@@ -1,0 +1,197 @@
+rules:
+  # Scraper side: backend/resources/ except the two modules that are the
+  # write paths themselves (ownership.apply_source_fields for a scraper,
+  # portal.py for a provider's own edits) and federal.py (its own tables
+  # only), plus the Localz scheduler jobs.
+  - id: localz-listing-field-set-directly
+    message: >-
+      A Localz scraper writes listing fields only through
+      resources/ownership.apply_source_fields. A plain assignment or setattr
+      silently overwrites what a provider set on a claimed listing, and
+      refills a confidential listing's address (CLAUDE.md, "Where the rest
+      lives"; docs/LOCALZ_DESIGN.md, "Provider portal"). Bookkeeping columns
+      (last_seen_at, summary_hash, raw, listed_in_counties, ...) are not
+      listing fields and may be set directly.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/resources/"
+        - "/backend/scheduler/jobs/resources_*.py"
+      exclude:
+        - "/backend/resources/ownership.py"
+        - "/backend/resources/portal.py"
+        # Writes only federal_programs and federal_recipients, never a listing.
+        - "/backend/resources/federal.py"
+    pattern-either:
+      # The columns nj211.summary_fields/detail_fields and
+      # childcarenj.fields() hand to apply_source_fields.
+      - patterns:
+          - pattern-either:
+              - pattern: $ROW.$FIELD = $VALUE
+              # `row.address = row.city = None` binds one target per pattern.
+              - pattern: $ROW.$FIELD = $OTHER = $VALUE
+              - pattern: $OTHER = $ROW.$FIELD = $VALUE
+          - metavariable-regex:
+              metavariable: $FIELD
+              regex: ^(name|organization_name|location_name|description|phone|email|website|address|city|postal_code|latitude|longitude|hours_text|eligibility_text|application_process|fees|required_documents|languages|accessibility|transportation|service_areas|alert|last_assured_on|taxonomy_codes|taxonomy_names)$
+      # Copying a dict of fields onto a row: what apply_source_fields does,
+      # minus the provider check.
+      - patterns:
+          - pattern-inside: |
+              for $ATTR, $VALUE in $FIELDS.items():
+                ...
+          - pattern: setattr($ROW, $ATTR, ...)
+      - patterns:
+          - pattern-inside: |
+              for $ATTR in $FIELDS:
+                ...
+          - pattern: setattr($ROW, $ATTR, $FIELDS[$ATTR])
+
+  - id: localz-refresh-revives-hidden-listing
+    message: >-
+      `status = "hidden"` is a reviewer's takedown (a hijacked account, a
+      closed program): anything that sets a listing's status, a refresh above
+      all, must leave a hidden one alone. Guard the assignment with
+      `if row.status != ownership.HIDDEN` (or not in (..., ownership.HIDDEN)),
+      or constrain a bulk update to `ResourceService.status == "active"`
+      (CLAUDE.md, docs/LOCALZ_DESIGN.md).
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/resources/"
+        - "/backend/scheduler/jobs/resources_*.py"
+      exclude:
+        - "/backend/resources/ownership.py"
+        - "/backend/resources/portal.py"
+        # Writes only federal_programs and federal_recipients, never a listing.
+        - "/backend/resources/federal.py"
+    pattern-either:
+      - patterns:
+          - pattern: $ROW.status = $VALUE
+          # Inside a check that the listing isn't hidden, or after skipping a
+          # hidden one. (Spelled out: a metavariable bound in a negative
+          # pattern can't be filtered.)
+          - pattern-not-inside: |
+              if <... $ANY.status != ownership.HIDDEN ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $ANY.status != HIDDEN ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $ANY.status != "hidden" ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $ANY.status not in (..., ownership.HIDDEN, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $ANY.status not in (..., HIDDEN, ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $ANY.status not in (..., "hidden", ...) ...>:
+                ...
+          - pattern-not-inside: |
+              if <... $ANY.status == ownership.HIDDEN ...>:
+                continue
+              ...
+          - pattern-not-inside: |
+              if <... $ANY.status == HIDDEN ...>:
+                continue
+              ...
+          - pattern-not-inside: |
+              if <... $ANY.status == "hidden" ...>:
+                continue
+              ...
+      - patterns:
+          - pattern: update(ResourceService).where(...).values(..., status=$VALUE, ...)
+          - pattern-not: update(ResourceService).where(..., ResourceService.status == "active", ...).values(...)
+          - pattern-not: update(ResourceService).where(..., ResourceService.status != ownership.HIDDEN, ...).values(...)
+          - pattern-not: update(ResourceService).where(..., ResourceService.status != HIDDEN, ...).values(...)
+          - pattern-not: update(ResourceService).where(..., ResourceService.status != "hidden", ...).values(...)
+
+  - id: localz-nj211-delay-floor
+    message: >-
+      The NJ 211 crawl is a guest on their site: at least 10 s between
+      requests, and don't speed it up (CLAUDE.md, "Where the rest lives";
+      docs/LOCALZ_DESIGN.md).
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/resources/nj211.py"
+    patterns:
+      - pattern: MIN_DELAY_SECONDS = $SECONDS
+      - metavariable-comparison:
+          metavariable: $SECONDS
+          comparison: $SECONDS < 10
+
+  - id: localz-search-text-logged
+    message: >-
+      A Localz search's free text is private ("it's where people write 'my
+      husband hits me'"): it is never logged, printed or put on a span. Log
+      only the category and county (.claude/skills/chatbot/SKILL.md;
+      docs/LOCALZ_DESIGN.md, "Privacy").
+    severity: ERROR
+    languages: [python]
+    mode: taint
+    paths:
+      include:
+        - "/backend/mcp_server.py"
+        - "/backend/routers/resources.py"
+    pattern-sources:
+      # The chatbot's search_resources tool (mcp_server.py). A function
+      # pattern doesn't reach into a decorated function here, so the
+      # decorated form (@mcp.tool()) is spelled out.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  async def search_resources(...):
+                    ...
+              - pattern-inside: |
+                  @$DECORATOR(...)
+                  async def search_resources(...):
+                    ...
+              - pattern-inside: |
+                  def search_resources(...):
+                    ...
+              - pattern-inside: |
+                  @$DECORATOR(...)
+                  def search_resources(...):
+                    ...
+          - pattern-either:
+              - pattern: query
+              # Semgrep's taint stops at a slice, and the tool's first line is
+              # `phrase = (query or "").strip().lower()[:100]`.
+              - patterns:
+                  - pattern-either:
+                      - pattern: $TEXT[$START:$END]
+                      - pattern: $TEXT[:$END]
+                      - pattern: $TEXT[$START:]
+                  - metavariable-pattern:
+                      metavariable: $TEXT
+                      pattern: <... query ...>
+      # A request body in the /resources router (ResourceSearchIn, NearbyIn):
+      # its `query` is the search box.
+      - pattern: $BODY.query
+      - patterns:
+          - pattern-either:
+              - pattern: $TEXT[$START:$END]
+              - pattern: $TEXT[:$END]
+              - pattern: $TEXT[$START:]
+          - metavariable-pattern:
+              metavariable: $TEXT
+              pattern: <... $BODY.query ...>
+    pattern-sanitizers:
+      - pattern: len(...)
+      - pattern: bool(...)
+      # What a search finds is listings, not what was typed.
+      - pattern: $DB.execute(...)
+      - pattern: _search_listings(...)
+    pattern-sinks:
+      - pattern: logger.$METHOD(...)
+      - pattern: logging.$METHOD(...)
+      - pattern: print(...)
+      - pattern: $SPAN.set_attribute(...)
+      - pattern: $SPAN.set_attributes(...)
+      - pattern: $SPAN.add_event(...)

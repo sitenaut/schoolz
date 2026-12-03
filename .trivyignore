@@ -1,0 +1,36 @@
+# Accepted findings for the Trivy image scan (.github/workflows/ci.yml, the
+# `images` job). One CVE per line, each with its reason above it and an
+# `exp:` date: on that date the entry stops applying, so the scan fails again
+# if the finding is still there and somebody has to look at it.
+#
+# The usual reason is that the distribution has shipped the fix but the
+# upstream base image hasn't been rebuilt with it yet. Then the fix is the
+# Dependabot base-image bump, and the entry goes once that's merged.
+
+# --- API image (python:3.12.16-slim-bookworm). Fixed in bookworm-security;
+# --- the newest python image doesn't carry the fixes yet.
+
+# linux-pam (libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime):
+# privilege escalation through pam_namespace. Nothing in the container signs
+# in through PAM.
+CVE-2025-6020 exp:2027-01-04
+
+# zstd (libzstd1): decompressed output can expose an internal buffer.
+CVE-2026-124851 exp:2027-01-04
+
+# zlib (zlib1g): heap overflow in the gz* file-writing API after a failed
+# write().
+CVE-2026-85091 exp:2027-01-04
+
+# --- Web image (nginx/nginx-unprivileged, Alpine 3.24). Fixed in Alpine 3.24;
+# --- the newest nginx-unprivileged image doesn't carry the fixes yet.
+
+# busybox (busybox, busybox-binsh, ssl_client): BusyBox httpd serving / when
+# started without a document root. The image never runs busybox httpd.
+CVE-2026-140044 exp:2027-01-04
+
+# OpenSSL (libcrypto3, libssl3): two denial-of-service bugs in the QUIC stack.
+# nginx here serves plain HTTP on port 3000 behind Fly's proxy and has no QUIC
+# listener.
+CVE-2026-107494 exp:2027-01-04
+CVE-2026-124709 exp:2027-01-04

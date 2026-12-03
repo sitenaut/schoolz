@@ -7,7 +7,7 @@
 | Path in the bucket | Contents | Kept for |
 |---|---|---|
 | `postgres/daily/schoolz-<UTC stamp>.dump.age` | `pg_dump` of schema `public`, custom format, encrypted with age | 35 days |
-| `postgres/monthly/…` | The dump taken on the 1st of each month | 400 days |
+| `postgres/monthly/…` | The first dump of each month (UTC) | 400 days |
 
 That is everything: schoolz keeps no object storage, and captured pages and
 uploaded files are columns in Postgres. The Supabase-managed schemas (`auth`,
@@ -25,8 +25,12 @@ before upload.
 
 ## Schedule
 
-`.github/workflows/backup.yml`, nightly at 07:17 UTC, and on demand from the
-Actions tab (`gh workflow run backup.yml`). It reads `DATABASE_URL`,
+`.github/workflows/backup.yml` checks every 6 hours (01:17, 07:17, 13:17 and
+19:17 UTC) and dumps only when the newest daily dump in the bucket is 20 hours
+old (`BACKUP_SKIP_IF_NEWER_THAN_HOURS`), so there is about one a day. GitHub
+starts scheduled runs hours late and now and then not at all (Dec 1 2026), and
+a single nightly run left gaps longer than the alert's 30 hours. A run started
+by hand from the Actions tab (`gh workflow run backup.yml`) always dumps. It reads `DATABASE_URL`,
 `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY` and `BACKUP_S3_SECRET_KEY` from the
 GitHub `prod` environment; the R2 key can read and write `schoolz-backup` only.
 

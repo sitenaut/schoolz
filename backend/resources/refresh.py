@@ -186,7 +186,8 @@ async def _mark_missing(db: AsyncSession, crawl_started: datetime, source: str =
         )
         .values(status="inactive")
     )
-    return result.rowcount or 0
+    # An UPDATE's result is a CursorResult; the stubs type execute() as Result.
+    return getattr(result, "rowcount", 0) or 0
 
 
 def _rotated(places: list[dict], now: datetime) -> list[dict]:

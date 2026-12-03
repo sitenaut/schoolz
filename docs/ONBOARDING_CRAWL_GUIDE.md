@@ -28,8 +28,9 @@ For each school and district site, in order:
 2. Grep the rendered HTML for these signal strings (case-insensitive) and
    follow every match: `smore`, `resource-manager`, `arbiterlive`,
    `arbiterwebsites`, `ptboard`, `givebacks`, `schoolcafe`, `calendar.google`,
-   `.ics`, `bigteams`, `digitalsports`. Each one identifies a whole category
-   below.
+   `.ics`, `bigteams`, `digitalsports`, `gobound`, `nutrislice`,
+   `fdmealplanner`, `myschoolplate`, `healthepro`. Each one identifies a whole
+   category below.
 3. For any page that looks like a listing/archive (newsletters, events,
    bulletin board), don't just read the first link — check whether the
    listing itself is the stable thing to track (see "Track the page, not the
@@ -96,11 +97,13 @@ on Finalsite — the page has *two* `<footer>` elements, one hidden, so wait on
 `.fsLocationAddress` specifically, not `footer`). Logo is the first `<img>`
 in `<header>`, skipping a Google Translate badge some sites embed first.
 
-**Method:** `services/school_info.py`, deterministic, already generic.
-Nothing new to check per-district beyond confirming the site is Finalsite
-(most Camden County districts are) — a non-Finalsite site (Barrington's
-legacy "Educational Networks" CMS) needs the footer selector re-verified by
-hand.
+**Method:** `services/school_info.py`, deterministic. It reads Finalsite's
+`.fsLocationAddress` widget and, before that, Smart Sites, eSchoolView,
+Edlio (including the `.enf-address` footer some Educational Networks sites
+use) and Presence footers and a WordPress header. Any other footer (most
+Educational Networks templates, Catapult, Weebly) isn't read:
+`school_info.scan` warns on every run there, so type the address and phone
+into the seed.
 
 ---
 
@@ -219,6 +222,12 @@ meal_type) or `District.schoolcafe_shortname`.
    month by its first three letters and skips the `SPA` twin. Breakfast and
    lunch are kept separately (current month and later per meal) and fanned out
    to every school type, as in shape 5.
+7. **A per-school vendor or menu page** — Nutrislice (`nutrislice_location`),
+   MySchoolPlate (`myschoolplate_location`), Health-e Pro
+   (`healthepro_location`), or a school's own page of menu files or pictures
+   (`presence_menu_page_url`). Each is a school seed field with its own scan;
+   the `data-sources` skill, or the vendor's module in `services/`
+   (`healthepro.py`), says how to find its id.
 
 **SchoolCafé quirks:** the shortname can be misspelled by the vendor
 (Lenape: `LenapeRegionlHighSDNutriServe`, no "a" in "Regional") — verify with
@@ -249,9 +258,10 @@ schoolcafe.com/menus, name before state) lists districts by name.
    **never puts this URL in the page HTML** — the "Subscribe" button hands
    it to `navigator.clipboard.writeText()` via JS. Found by scripting a real
    Playwright click and intercepting that write, not by guessing. Once
-   found, `calendar_ids` are small sequential integers (1-2 are usually
-   Finalsite's own sample/test calendars, skip them) — enumerable by trying
-   a range once you have the base URL pattern.
+   found, `calendar_ids` are small sequential integers (1-2 are often
+   Finalsite's own sample/test calendars, but several districts' real
+   calendars are 1 or 2, so check their names before skipping them) —
+   enumerable by trying a range once you have the base URL pattern.
    **A district may not expose this widget at all** (confirmed: Audubon's
    `/calendar` page returned only empty sample-calendar IDs on every guess)
    — don't sink much time guessing `calendar_ids` past a handful of
@@ -284,10 +294,11 @@ schoolcafe.com/menus, name before state) lists districts by name.
    committing to the PDF-parsing path, since the PDF is strictly less
    structured and won't self-update its URL next year (see "Track the page,
    not the link").
-4. **A Google Doc** (`school_events_doc_url`, confirmed real: Cherry Hill
-   West, embedded on an activities site Google Sites renders client-side, so
-   a generic crawl never sees it linked). Regex-parsed by column position in
-   the doc's own `txt` export, no model.
+4. **A Google Doc** (`School.events_doc_url`, `school_events_doc.scan`,
+   confirmed real: Cherry Hill West, embedded on an activities site Google
+   Sites renders client-side, so a generic crawl never sees it linked).
+   Regex-parsed by column position in the doc's own `txt` export, no model.
+   Not a seed field: set it with `PATCH /schools/{id}`.
 
 ---
 
@@ -337,18 +348,17 @@ shape below through `SmoreNewsletter.source_type`.
      inside it** (confirmed real: Audubon HS's shared `/newsletters` page
      for multiple newsletters) — e.g. `March 2026 <a href=".../m8wrz">
      https://app.smore.com/n/m8wrz</a>`, then `Winter 2026` below it. The
-     link text is just the bare URL. **This one is dangerous, not just
-     unsupported**: the existing document-order fallback assumes
-     oldest-first (true for Cooper, false here), so pointing `smore_archive`
-     at a newest-first, no-date-signal page like this *silently resolves to
-     a stale, older issue* instead of failing loudly. Needs a fourth
-     date-detection strategy (a date in text immediately preceding the
-     link) added to `_pick_current_issue_link` before wiring a page like
-     this in — don't just point the URL at it and assume the existing
-     three strategies are enough. Some pages instead mark the current one
-     with an explicit label (`"CURRENT ISSUE OF THE COUNSELOR'S CORNER"`)
-     — worth also recognizing that literal marker text, since it's an even
-     more direct signal than a date once you're building this strategy.
+     link text is just the bare URL. **This one is dangerous**: the
+     document-order fallback assumes oldest-first (true for Cooper, false
+     here), so a newest-first page with no date signal *silently resolves to
+     a stale, older issue* instead of failing loudly.
+     `_pick_current_issue_link` now reads a date in the text immediately
+     before the link (`_leading_text_date`) and an explicit label
+     (`"CURRENT ISSUE OF THE COUNSELOR'S CORNER"`, `_is_marked_current`),
+     plus an accordion panel's date title (Lawrence Middle) and a
+     newest-first list of bare month names (Lawnside). But this page mixes
+     several newsletter series, and nothing filters by series, so it still
+     isn't safe to wire in as one source.
    - **A single always-current `<iframe src=...>` embed, no `<a href>` at
      all** (confirmed real: Jennings Elementary's `/our-school/newsletter`
      page) — same trivial case as the plain-embed-page shape above, just
@@ -483,7 +493,8 @@ any of them:**
    before assuming it's covered**, don't just check that the field is
    non-null.)
 3. `arbiterlive.com/School/Calendar/<id>` (confirmed real: Audubon HS,
-   Eastern Regional)
+   Eastern Regional), or the bare `arbiterlive.com/School/<id>` (Bordentown
+   Regional)
 
 **White-labeled ArbiterLive domains** (`<district>athletics.com`,
 `<mascot>.arbiterwebsites.com`) are real ArbiterLive sites under a custom
@@ -583,7 +594,7 @@ so Pitman, Triton, Delsea and Northern Burlington stayed on ArbiterLive.
 Two platforms confirmed real so far, check for both (grep for `givebacks` and
 `ptboard` per the crawl procedure above):
 
-- **Givebacks** (`givebacks_shortname`) — already documented in CLAUDE.md,
+- **Givebacks** (`givebacks_shortname`) — documented in `services/givebacks.py`,
   crawled multi-page since a PTA's Givebacks site has no fixed page naming.
 - **PTBoard** (`<subdomain>.ptboard.com`, `source_type="ptboard"` on
   `SmoreNewsletter`) — confirmed real: Haviland Avenue Elementary
@@ -594,9 +605,11 @@ Two platforms confirmed real so far, check for both (grep for `givebacks` and
   writing one parser per section type, since they all share the row shape.
   **A search for other tracked schools on PTBoard (subdomain guessing +
   the site's own `/prf/findschool` search) turned up nothing beyond
-  Haviland** as of this writing — don't assume it's worth guessing broadly
-  for a new district without a specific link to follow, the hit rate was
-  near zero.
+  Haviland** — don't assume it's worth guessing broadly for a new district
+  without a specific link to follow, the hit rate was near zero. Two more
+  turned up in later districts: Waterford's HSA (empty, its source disabled)
+  and Swedesboro-Woolwich's PTO, whose `/ical/ptboard.ics` is wired as a
+  calendar feed.
 
 ---
 
@@ -686,8 +699,7 @@ town as added or skipped.
 ## Deterministic parsers (no model call)
 
 Marking periods, transportation, preschool locations/team, HS day rotation —
-already thoroughly documented in CLAUDE.md's "Data sources and their
-quirks." These are parsed with BeautifulSoup/pdfplumber specifically to
+already documented in the `data-sources` skill. These are parsed with BeautifulSoup/pdfplumber specifically to
 avoid a model mis-zipping which date belongs to which column; real gremlins
 documented there (non-breaking spaces, weekday-prefixed dates, footnotes
 glued onto dates) apply again on a new district's version of the same kind
@@ -707,11 +719,12 @@ before concluding a district needs the PDF one:**
    the district's normal `ics_feeds` / `district_calendar.scan` — confirmed
    real: Eastern Regional's calendar publishes titles like `"Day 3 ( 3, 4,
    1, LL, 7, 8, 5)"` directly as event summaries on one of its calendar_ids
-   (`school_today.py:_ROTATION_RE` reads these from `SchoolContentItem.title`
-   the same way it reads any other calendar event - no separate scan or
+   (`services/rotation_day.py` reads these from `SchoolContentItem.title`,
+   numbered or lettered, "Day C" or "C Day", the same way it reads any other
+   calendar event - no separate scan or
    `hs_rotation_url` needed at all). **`District.hs_rotation_url` being
    null does NOT by itself mean rotation data is missing** - check for
-   `SchoolContentItem` rows matching `^Day \d` before assuming a gap and
+   `SchoolContentItem` rows matching `^Day [0-9A-L]` before assuming a gap and
    going to build PDF-parsing support that isn't needed. (This tripped up
    an earlier pass of this exact guide - don't repeat it: verify against
    the database, not against which URL field happens to be null.)
@@ -765,7 +778,7 @@ Shapes that are supported but easy to rediscover the hard way.
   school's ArbiterLive `/m/team/<id>` (Cherokee 4049, Lenape 12655, Marlton
   Middle 13916) - the existing `athletics_calendar.scan` job is auto-created and
   its calendar feed already includes band.
-- **NJ DOE directory CSV** (`services/njdoe_directory.py`, `scripts/import_njdoe_contacts.py`): principal + anti-bullying specialist + homeless liaison per public school, downloaded by hand (the site is Incapsula-walled). Fills the who-to-contact gap for schools with no parseable roster; its emails are often the previous principal's, so one is kept only if it contains the person's surname. Run the script locally; prod gets the rows through `scripts/seed-with-results.sh`.
+- **NJ DOE directory CSV** (`services/njdoe_directory.py`, `backend/scripts/import_njdoe_contacts.py`): principal + anti-bullying specialist + homeless liaison per public school, downloaded by hand (the site is Incapsula-walled). Fills the who-to-contact gap for schools with no parseable roster; its emails are often the previous principal's, so one is kept only if it contains the person's surname. Run the script locally; prod gets the rows through `scripts/seed-with-results.sh`.
 - **A district calendar that is only a PDF** (`District.calendar_pdf_url`,
   `district_calendar_pdf.scan`, `services/district_calendar_pdf.py`) — Evesham
   publishes no ICS feed, just a one-page "2026-27 District Calendar" PDF linked

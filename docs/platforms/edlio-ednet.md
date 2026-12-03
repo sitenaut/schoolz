@@ -60,9 +60,9 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     is replaced, so `documents.scan` renders the district home page, matches the
     link text (`letter_day_schedule`), and attaches it to every elementary
     school (`discover_district_letter_days`, cached 6h; only what a run found
-    stays current). Linked, not parsed: the rotation machinery is digit-only
-    ("Day N"; `StudentSpecial.rotation_day` is an integer), same gap as
-    Hillside and Harrington.
+    stays current). Linked, not parsed: lettered days are read only from
+    calendar feed titles (`services/rotation_day.py`), not from a PDF grid,
+    same gap as Hillside.
   - **Lunch**: SchoolCafé `MedfordTownshipSDNutriServeMETZ`; "6th" now
     normalizes to "sixth" so Haines matches (7/7).
   - **Hours** come from one District "School Hours" page in three groups
@@ -76,9 +76,9 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
   - **One website for both schools**: both School rows carry the district URL,
     so every per-school scan reads the same pages. `school_info.scan` can't
     parse that footer (it lists both schools' addresses, `_parse_edlio_footer`
-    wants one) and warns every run; address, phone and hours are typed into
-    the seed, and `ensure_location` still geocodes them for weather. Disable
-    those two jobs if the warning is noise. No logo is found either.
+    wants one); since the schools share a `website_url` it only fills blanks
+    and doesn't warn. Address, phone and hours are typed into
+    the seed, and `ensure_location` still geocodes them for weather. No logo is found either.
   - **Calendar**: Edlio's iCal servlet, `/servlet/ICalServlet?id=0` (not
     `/apps/events/ical/` like Medford Township). One district feed, ~80 items.
   - **Pages are client-rendered**: `/apps/pages/...` content only exists after
@@ -109,7 +109,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     with the sibling school in the title. `staff_roster_scan` drops those
     (`drop_sibling_school_staff`) for schools sharing a `website_url`.
   - **NJ DOE contacts**: the state CSV is kept at `backend/seed/njdoe/` and
-    `scripts/import_njdoe_contacts.py` copies a state principal email onto the
+    `backend/scripts/import_njdoe_contacts.py` copies a state principal email onto the
     matching roster principal only when it contains the person's surname. Only
     one real email (the principal's) was obtainable this way.
   - **Absence** is prompt #2 on each school's main number, voicemail from
@@ -138,8 +138,8 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
   - **Gaps**: bell times (the Mary Bray schedule is a Google Sheet that needs a
     sign-in; none published for Kershaw), absence method (Red Rover is the
     staff tool; nothing public for parents), no newsletters, no logos,
-    transportation. Kershaw's footer prints its ZIP as `8059`, which
-    `school_info.scan` writes back over the seed's `08059`.
+    transportation. Kershaw's footer prints its ZIP as `8059`;
+    `school_info.scan` restores the leading zero (`restore_zip_zero`).
 
 - **Runnemede Public School District** (3 schools: Bingham and Downing PreK/K-3,
   Volz PreK-8 tracked as `middle`; one Educational Networks / SchoolSitePro site,
@@ -154,15 +154,17 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     its menu carries Handbooks / Pre-K Handbook / a bell-schedule link that the
     root nav lacks. `school_documents.discover_from_website` and
     `staff_roster._fetch_ednet_roster` therefore resolve links/`/apps/staff/`
-    against the origin when the URL has a query. `school_info.scan` warns each
-    run (no school footer); address/phone/hours are typed in from the district
+    against the origin when the URL has a query. `school_info.scan` finds no
+    school footer (it warns for Volz; Bingham and Downing share a URL, so it
+    only fills blanks there); address/phone/hours are typed in from the district
     Contact page, and the scan still geocodes.
   - **Roster is district-wide** (`/apps/staff/`, ~128 people, titles only, no
     emails), so every school shows everyone. Each school also has its own
     hand-typed "<School> - Staff Directories" page (`uREC_ID=622246/7/8`,
     server-rendered, same `.staff-categoryStaffMember` markup) linked from
     Parent Resources / Teachers & Staff Websites, *not* from the school menu.
-    Per-school rosters would need a `staff_directory_url` field - not built.
+    Per-school rosters would need `staff_directory_url` to read this markup
+    (it reads documents, JSON feeds and Finalsite directories) - not built.
   - **Calendars**: `/servlet/ICalServlet?id=0` is only a stock US-holiday feed
     (Tax Day, Cinco de Mayo) - **not wired**. The detailed calendars are
     **embedded Google Calendars** (`iframe src=...calendar/embed?src=<id>`): one
@@ -189,7 +191,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     titles detached from their blocks - tell delay / early / full day apart by
     the times): `bell_periods` regular, early_dismissal, delayed_opening
     (delay starts 9:15). Bingham/Downing publish no period table.
-  - **Before & after care** (`School.sacc`): one district PDF on
+  - **Before & after care** (the seed's `sacc` block, a `SaccProgram` row): one district PDF on
     `/apps/pages/index.jsp?uREC_ID=619032` (file name changes yearly - the page
     is tracked as `handbook_url`). Hours differ by school (Volz AM ends 7:45),
     entrances differ, one district phone, fees and late-pickup charges. Fees go
@@ -226,7 +228,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     there as "Woodbury High School" and still matches (4/4).
   - **Athletics**: the Colonial Conference link is now an Arbiter shell. The real
     ArbiterLive link is only inside the athletics page body; stored as
-    `arbiterlive.com/School/Calendar/<id>` because `/School/<id>` isn't recognized.
+    `arbiterlive.com/School/Calendar/<id>` (the bare `/School/<id>` is now read too).
   - A plain GET of a school subdomain once returned a sibling school's page;
     retry before trusting it.
 
@@ -254,7 +256,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 - Each school can be its own host (`school1.winslow-schools.com`, `gloucester.ccts.org`) with its own `/servlet/ICalServlet?id=0`; some schools have none (Winslow Schools 2 and 3). A district feed can carry one school level's rotation ("SPECIAL AREA ROTATION DAY N") for every school: skip it there with `skip_title_prefixes`.
 - An `/apps/pages/index.jsp?uREC_ID=<n>&type=d` page is server-rendered, but its content sits in `#pageContentWrapper`, not Edlio's `#content_main` (an earlier note here said it needed JavaScript; it doesn't). `transportation._discover` tells the two apart by that container and reads Educational Networks with `parse_department_page`; the department's left menu (`#pageAsideWrapper`) links a Staff page (`.staff-categoryStaffMember` table rows with emails, or photo cards without) and a Regulations page.
 - A district calendar PDF with two list columns between two grid columns (CCTS's `District_Calendar.pdf`) defeats `layout_text_by_month`, and the whole-page read can move a right-column entry into the left-column month. Check its closures against the page.
-- `school_info.scan` reads no ednet footer, so address and phone stay typed in the seed (warns `school_info_missing_fields` every run).
+- `school_info.scan` reads an ednet footer only when its `.enf-address` links `/apps/maps` (`_parse_edlio_footer`); these don't, so address and phone stay typed in the seed (warns `school_info_missing_fields` every run).
 
 ## Delanco (found onboarding)
 

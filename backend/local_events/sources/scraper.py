@@ -40,6 +40,7 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from bs4 import BeautifulSoup
@@ -83,6 +84,38 @@ def _describe_failure(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+# The scraper that last answered each site, tried first next time. A site's
+# Cloudflare can let one scraper through and challenge another every time:
+# runnemedepubliclibrary.org's feed was memory-killed on the droplet on every
+# request (a challenge page it never gets past) and then read by Fly, four
+# requests a run, because each one started on the droplet again. Process-
+# local on purpose: it's only an ordering hint, and a deploy relearns it on
+# a site's first request.
+_LAST_GOOD: dict[str, str] = {}
+_LAST_GOOD_MAX = 1000
+
+
+def _site(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower()
+
+
+def _ordered(services: list[tuple[str, str]], url: str) -> list[tuple[str, str]]:
+    """`services` with the one that last answered for this site first."""
+    good = _LAST_GOOD.get(_site(url))
+    return sorted(services, key=lambda s: s[0] != good) if good else services
+
+
+def _remember(url: str, service_url: str, answered: bool) -> None:
+    site = _site(url)
+    if answered:
+        if len(_LAST_GOOD) >= _LAST_GOOD_MAX and site not in _LAST_GOOD:
+            _LAST_GOOD.clear()
+        _LAST_GOOD[site] = service_url
+    elif _LAST_GOOD.get(site) == service_url:
+        # It stopped working there: back to the usual order.
+        del _LAST_GOOD[site]
+
+
 def _services(prefer_residential: bool = False) -> list[tuple[str, str]]:
     """(base_url, api_key) pairs to try in order, skipping any without a key."""
     # `or`, not env.get(..., default): an env var set to "" (compose's
@@ -112,8 +145,9 @@ async def fetch_rendered_html(
 ) -> tuple[str, str]:
     """Fetch rendered HTML via the scraper service.
 
-    Tries the droplet first, then schoolz's own scraper. Raises if both fail
-    or both return a bot-challenge page. Returns (html, fetched_url).
+    Tries the droplet first, then schoolz's own scraper, except that the one
+    that last answered for this site goes first (`_LAST_GOOD`). Raises if
+    both fail or both return a bot-challenge page. Returns (html, fetched_url).
 
     `wait_for_selector` makes Playwright wait for that CSS selector to appear
     before returning HTML - useful for SPAs that XHR content after first paint.
@@ -147,7 +181,7 @@ async def fetch_rendered_html(
         timeout = max(timeout, 2 * timeout_ms / 1000 + 20)
 
     errors: list[str] = []
-    for service_url, key in _services(prefer_residential):
+    for service_url, key in _ordered(_services(prefer_residential), url):
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0)) as client:
                 resp = await client.post(
@@ -162,14 +196,18 @@ async def fetch_rendered_html(
             if not html:
                 errors.append(f"{service_url}: empty html")
                 logger.info("scraper_empty_html", extra={"service": service_url, "url": url})
+                _remember(url, service_url, answered=False)
                 continue
             if _looks_like_challenge(html):
                 errors.append(f"{service_url}: bot challenge")
                 logger.info("scraper_challenge_page", extra={"service": service_url, "url": url})
+                _remember(url, service_url, answered=False)
                 continue
+            _remember(url, service_url, answered=True)
             return html, fetched_url
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{service_url}: {_describe_failure(exc)}")
+            _remember(url, service_url, answered=False)
             logger.warning(
                 "scraper_service_failed",
                 extra={"service": service_url, "url": url, "error": _describe_failure(exc)},
@@ -208,7 +246,7 @@ async def fetch_raw_via_scraper(
     of the bot-challenge check; otherwise the next service gets its turn.
     """
     errors: list[str] = []
-    for service_url, key in _services(prefer_residential):
+    for service_url, key in _ordered(_services(prefer_residential), url):
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0)) as client:
                 resp = await client.post(
@@ -223,17 +261,22 @@ async def fetch_raw_via_scraper(
                 body = base64.b64decode(data["body_base64"]).decode("utf-8", errors="replace")
             if not body:
                 errors.append(f"{service_url}: empty body")
+                _remember(url, service_url, answered=False)
                 continue
             if accept is not None:
                 if not accept(body):
                     errors.append(f"{service_url}: not the response wanted: {body[:80]!r}")
+                    _remember(url, service_url, answered=False)
                     continue
             elif _looks_like_challenge(body):
                 errors.append(f"{service_url}: bot challenge")
+                _remember(url, service_url, answered=False)
                 continue
+            _remember(url, service_url, answered=True)
             return body
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{service_url}: {_describe_failure(exc)}")
+            _remember(url, service_url, answered=False)
             logger.warning(
                 "scraper_raw_failed",
                 extra={"service": service_url, "url": url, "error": _describe_failure(exc)},

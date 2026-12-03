@@ -68,6 +68,7 @@ export function ResetPasswordPage() {
           <form onSubmit={submit}>
             {error && <div className="form-error">{error}</div>}
             <Field label="New password">
+              {/* eslint-disable-next-line jsx-a11y-x/no-autofocus -- the page's first field */}
               <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required autoFocus />
             </Field>
             <Field label="Confirm new password" error={mismatch ? "Passwords don't match" : undefined}>

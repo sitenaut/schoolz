@@ -20,7 +20,8 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     `healthepro_menu.scan`, `services/healthepro.py`. A public JSON API with
     no token; the per-day layout is `.../menus/{id}/year/{y}/month/{m}/
     date_overwrites`, and entrées are the recipes under a category ending
-    "Entree". Preschool menus are skipped, and standing options are dropped
+    "Entree". Preschool menus are skipped unless a site has nothing else
+    (`healthepro.pick_menus`), and standing options are dropped
     with `fdmealplanner.day_descriptions`. The `/recipes/` endpoint has no days.
 
 - **Clayton (Gloucester)** — `backend/seed/clayton.json`. Plain GET returns a Finalsite-style "Client Challenge", so use the scraper. School orgs return empty directories; the district org holds the whole roster (department chips ES/MS/HS/ECC). Documents are `aptg.co/<code>` / `5il.co/<code>` short links to expiring signed S3 URLs: track the page, never the target. The athletics entity id came from the VNN/PlayOn athletics site's partner list ("Arbiter API" thirdPartyId), then verified at `arbiterlive.com/School/<id>`.
@@ -39,7 +40,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 ## Shamong / Woodland (found onboarding)
 
 - **A district can live inside another district's Apptegy tenant** (Woodland's single org 26750 sits in Shamong's: section names `*-ces-shamongtownshipnj`, Shamong's org ids in the embedded org list). Seed only the org ids the site's own `/o/<alias>` and `api/v4/o/<id>` URLs use.
-- **School orgs can be empty while the district org holds every school's staff**, with a department chip per building (Shamong: `IMS`/`IMMS`; Clayton: `ES`/`MS`/`HS`). `staff_roster.scan` falls back to the district org (the district's apptegy `ics_feeds` entry with no `school_slug`) and keeps people whose department is the school's `/o/<alias>` upper-cased, or its type code when no sibling shares the type.
+- **School orgs can be empty while the district org holds every school's staff**, with a department chip per building (Shamong: `IMS`/`IMMS`; Clayton: `ES`/`MS`/`HS`). `staff_roster.scan` falls back to the district org (the district's apptegy `ics_feeds` entry with no `school_slug`) and keeps people whose department is the school's `/o/<alias>` upper-cased, its type code when no sibling shares the type, or its own name (`apptegy_school_departments`).
 - **The full calendar can sit on one school org** (Shamong: 2026-27 is on the middle school's org 6548; the district org and the elementary org are nearly empty). Count each org's events for the current year before choosing feeds.
 - Page JSON (`.../cms/pages/<slug>`) holds links with JSON-escaped quotes, and a Drive calendar link can be labelled only "2026-2027", which `district_calendar_pdf.find_pdf_link` doesn't pick up; Shamong's `calendar_pdf_url` is the Drive file's `uc?export=download&id=` URL, so it needs updating each year.
 - `scores_schedules` (`.../cms/scores_schedules`) can be a middle school's only athletics schedule (Shamong); nothing reads it.
@@ -54,7 +55,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 ## Glassboro (found onboarding)
 
 - A plain GET can return a Finalsite-style "Client Challenge" even though the site is Apptegy (as at Bellmawr, Clayton, Wood-Ridge); org ids are in the home page's serialized org list (`'Glassboro High School','/o/ghs','ghs','www.gpsd.us/o/ghs',26997`).
-- A district can prefix every event title with a building code ("GHS:", "TEBMS:"); nothing scopes by it yet, so a building's status items land district-wide.
+- A district can prefix every event title with a building code ("GHS:", "TEBMS:"); the feed's `school_title_prefixes` puts single-building titles on that school, but multi-building and time-first titles still land district-wide.
 - Some footers keep the address and phone as free text in `.footer-columns p.textfield` with no `a.tel-link`, so `discover_school_info` finds only the logo.
 
 ## Northern Burlington (found onboarding)
@@ -73,7 +74,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 - Each school org can carry a near-full copy of the district's union feed under different event ids (the Westampton shape) and add a few events of its own: wire the district org with `school_title_prefixes`, plus only the school orgs that add events after dedup.
 - Every org of a district can also return one facility/activities section (Clearview: 1,758 practices, rentals and games under "Activities and Athletics" beside a 22-event "District Calendar"). The API ignores `slug=`, `custom_section_id=` and `section_id=`; each event's `custom_section_name` is read into `section`, and the feed's `skip_sections` drops it.
 - A district roster's department chips can be full building names (Township of Franklin), a third shape after alias codes (Shamong) and type codes (Clayton); or building membership can live only in `meta.filters`/`filter_ids` with a uniform department (Clearview), which nothing reads yet.
-- Lunch menus can sit in a documents folder whose file links render only client-side (`cms/documents` 404s).
+- Lunch menus can sit in a documents folder whose file links render only client-side (`cms/documents` 404s); the folder's public v2 documents API lists them (`lunch_menu._apptegy_document_urls`).
 - A calendar PDF short link can resolve to a file named for the prior year whose content is the current year.
 
 - **Mercer County (East Windsor, Hopewell Valley, West Windsor-Plainsboro)** — A school org's copy of district events can sit in a "District Events" section, so `skip_sections` on school feeds removes them cleanly; a district org that is a union names buildings in its sections (`HW Events`, `HS Events`) or title prefixes. A school's footer can hold a mailbox in an address span, now dropped. School home pages have a "School Hours" block, the quickest bell source. An "Athletics" org (`/o/athletics`) can hold the only Arbiter link. A Smore issue inside a `ts-embed` iframe stored in page JSON isn't seen by the archive resolver. Virtual Backpack folders (`/documents/newsroom/virtual-backpack/<school>/<id>`) list PDFs with dated names; `backpack_parser` reads only Finalsite links.

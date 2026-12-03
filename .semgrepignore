@@ -1,0 +1,5 @@
+# Replaces semgrep's built-in ignore list, which skips tests/ and .semgrep/:
+# the tests rules check and the rule tests themselves. Files git ignores
+# are skipped as well.
+node_modules/
+frontend/dist/

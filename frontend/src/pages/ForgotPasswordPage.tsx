@@ -44,6 +44,7 @@ export function ForgotPasswordPage() {
           <form onSubmit={submit}>
             {error && <div className="form-error">{error}</div>}
             <Field label="Email">
+              {/* eslint-disable-next-line jsx-a11y-x/no-autofocus -- the page's one field */}
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" />
             </Field>
             <button className="btn btn-primary" type="submit" disabled={busy} style={{ justifyContent: "center" }}>
