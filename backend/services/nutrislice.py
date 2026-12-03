@@ -31,7 +31,10 @@ MEAL_TYPES = ("breakfast", "lunch")
 
 def parse_location(value: str) -> tuple[str, str] | None:
     value = (value or "").strip()
-    return tuple(value.split("/")) if _LOCATION_RE.match(value) else None
+    if not _LOCATION_RE.match(value):
+        return None
+    district, school = value.split("/", 1)
+    return district, school
 
 
 def menu_page_url(district: str, school: str) -> str:

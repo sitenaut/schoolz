@@ -35,7 +35,7 @@ _PRESCHOOL_MENU_RE = re.compile(r"\bpre[\s-]*(k|lunch|school)\b", re.IGNORECASE)
 
 def parse_location(value: str) -> tuple[str, str] | None:
     parts = [p.strip() for p in (value or "").split("/")]
-    return tuple(parts) if len(parts) == 2 and all(p.isdigit() for p in parts) else None
+    return (parts[0], parts[1]) if len(parts) == 2 and all(p.isdigit() for p in parts) else None
 
 
 def menu_page_url(org: str, site: str) -> str:
@@ -50,7 +50,8 @@ def pick_menus(menus: list[dict]) -> dict[str, dict]:
     chosen: dict[str, dict] = {}
     preschool: dict[str, dict] = {}
     for menu in menus:
-        meal = MEAL_TYPES.get(menu.get("meal_type_id"))
+        meal_type = menu.get("meal_type_id")
+        meal = MEAL_TYPES.get(meal_type) if isinstance(meal_type, int) else None
         name = menu.get("public_name") or menu.get("name") or ""
         if not meal:
             continue
@@ -70,9 +71,11 @@ def entrees(setting: str | dict | None) -> list[str]:
             setting = json.loads(setting)
         except ValueError:
             return []
+    if not isinstance(setting, dict):
+        return []
     names: list[str] = []
     in_entree = False
-    for item in (setting or {}).get("current_display") or []:
+    for item in setting.get("current_display") or []:
         kind = item.get("type")
         if kind == "category":
             in_entree = (item.get("name") or "").strip().lower().endswith("entree")

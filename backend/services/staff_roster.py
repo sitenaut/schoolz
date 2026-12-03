@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 
 import scraper_client
 from services import smart_sites
+from services.html_attr import attr
 
 
 def _text_after_label(el, label: str) -> str | None:
@@ -57,7 +58,7 @@ def _parse_page(html: str) -> list[dict]:
                 "full_name": name,
                 "title": _text_after_label(title_el, "Titles:") if title_el else None,
                 "department": _text_after_label(department_el, "Departments:") if department_el else None,
-                "email": email_el["href"].replace("mailto:", "").strip() if email_el else None,
+                "email": attr(email_el, "href").replace("mailto:", "").strip() if email_el else None,
                 "phone": phone_el.get_text(strip=True) if phone_el else None,
                 "locations": [p.strip() for p in locations_el.get_text(" ", strip=True).split(",") if p.strip()] if locations_el else [],
             }
@@ -87,7 +88,7 @@ def _parse_ednet_page(html: str) -> list[dict]:
             name_el = card.select_one("dt") or card.select_one("td[data-label^='Name'] a") or card.select_one("td[data-label^='Name'] span")
             if not name_el:
                 continue
-            ids = parse_qs(urlparse(link["href"]).query).get("uREC_ID") if link else None
+            ids = parse_qs(urlparse(attr(link, "href")).query).get("uREC_ID") if link else None
             name = re.sub(r"\s+", " ", name_el.get_text(" ", strip=True))
             if not name or (link and not ids):
                 continue
@@ -117,7 +118,7 @@ def _parse_edlio_page(html: str) -> list[dict]:
         link = card.select_one("a.name[href]")
         if not link:
             continue
-        ids = parse_qs(urlparse(link["href"]).query).get("uREC_ID")
+        ids = parse_qs(urlparse(attr(link, "href")).query).get("uREC_ID")
         name = re.sub(r"\s+", " ", link.get_text(" ", strip=True))
         if not ids or not name:
             continue
@@ -188,13 +189,13 @@ async def _fetch_eschoolview_roster(base: str) -> list[dict]:
                 (
                     a
                     for a in BeautifulSoup(home.text, "lxml").find_all("a", href=True)
-                    if re.search(r"staff\s+directory", a.get_text(" ", strip=True), re.I) and not a["href"].strip().lower().startswith(("javascript:", "#", "mailto:"))
+                    if re.search(r"staff\s+directory", a.get_text(" ", strip=True), re.I) and not attr(a, "href").strip().lower().startswith(("javascript:", "#", "mailto:"))
                 ),
                 None,
             )
             if not link:
                 return []
-            page = await client.get(urljoin(str(home.url), link["href"]))
+            page = await client.get(urljoin(str(home.url), attr(link, "href")))
             page.raise_for_status()
     except httpx.HTTPError:
         return []
@@ -286,7 +287,7 @@ def _parse_wp_card_page(html: str) -> list[dict]:
         sub_el = front.select_one(".x-text-content-text-subheadline")
         title = re.sub(r"\s+", " ", sub_el.get_text(" ", strip=True)) if sub_el else ""
         link = card.select_one("a[href*='email-protection#']")
-        email = _decode_cf_email(link["href"]) if link else None
+        email = _decode_cf_email(attr(link, "href")) if link else None
         if not name or not (title or email):
             continue
         key = f"wpcard:{_slug(name)}|{_slug(title)}"
@@ -330,7 +331,7 @@ def _parse_tablepress_directory(html: str) -> list[dict]:
             if not name:
                 continue
             link = row.select_one("a[href*='email-protection#']")
-            email = _decode_cf_email(link["href"]) if link else None
+            email = _decode_cf_email(attr(link, "href")) if link else None
             # source_constituent_id is String(64): 3-letter prefix + bounded slugs.
             key = f"tp:{_slug(name)[:34]}|{_slug(title or section or '')[:22]}"
             items[key] = {
@@ -389,7 +390,7 @@ def _parse_staff_wrap_page(html: str) -> list[dict]:
         title_el = card.select_one(".staff_designation")
         title = re.sub(r"\s+", " ", title_el.get_text(" ", strip=True)) if title_el else ""
         link = card.select_one("a[href^='mailto:']")
-        email = link["href"][len("mailto:"):].strip() if link else None
+        email = attr(link, "href")[len("mailto:"):].strip() if link else None
         if not name or not (title or email):
             continue
         key = f"sw:{_slug(name)[:34]}|{_slug(title)[:22]}"
@@ -428,7 +429,7 @@ def _parse_pc_list_page(html: str) -> list[dict]:
         name = _HONORIFIC_RE.sub("", text).strip()
         heading = a.find_previous(["h5", "h6"])
         title = re.sub(r"\s+", " ", heading.get_text(" ", strip=True)) if heading else ""
-        href = (a.get("href") or "").strip()
+        href = attr(a, "href").strip()
         email = None
         if href.lower().startswith("mailto:"):
             email = href[7:].split("?")[0].strip().lower() or None
@@ -587,7 +588,7 @@ def _xlsx_sheets(data: bytes) -> list[list[list[str]]]:
                     v = c.find(_XLSX_NS + "v")
                     inline = c.find(_XLSX_NS + "is")
                     if v is not None:
-                        row.append(shared[int(v.text)] if c.get("t") == "s" else (v.text or ""))
+                        row.append(shared[int(v.text)] if c.get("t") == "s" and v.text else (v.text or ""))
                     elif inline is not None:
                         row.append("".join(t.text or "" for t in inline.iter(_XLSX_NS + "t")))
                     else:
@@ -643,7 +644,7 @@ def parse_csv_directory(text: str) -> list[dict]:
         if "first name" in lowered and "last name" in lowered:
             first, last = lowered.index("first name"), lowered.index("last name")
             cells = ["Email" if c.replace("-", "") == "email" else cells[i] for i, c in enumerate(lowered)]
-        if first is not None and max(first, last) < len(cells):
+        if first is not None and last is not None and max(first, last) < len(cells):
             name = "Name" if cells[first].lower() == "first name" else f"{cells[first]} {cells[last]}".strip()
             cells = [name] + [c for i, c in enumerate(cells) if i not in (first, last)]
         rows.append(cells)
@@ -824,7 +825,7 @@ def _parse_presence_table_page(html: str) -> list[dict]:
             name = f"{texts[1]} {texts[2]}"
             title = texts[3]
             link = cells[4].select_one("a[href*='email-protection#']")
-            email = _decode_cf_email(link["href"]) if link else None
+            email = _decode_cf_email(attr(link, "href")) if link else None
             # constituent_id is varchar(64); a long title/department overflowed it
             digest = hashlib.sha256(f"{_slug(name)}|{_slug(title)}|{_slug(department or '')}".encode()).hexdigest()[:24]
             key = f"presence:{digest}"
@@ -951,7 +952,7 @@ def _parse_wp_staff_grid(html: str) -> list[dict]:
     soup = BeautifulSoup(html, "lxml")
     categories = {}
     for li in soup.select("li[data-filter]"):
-        match = re.search(r"cat-(\d+)", li.get("data-filter", ""))
+        match = re.search(r"cat-(\d+)", attr(li, "data-filter"))
         if match:
             categories[match.group(1)] = li.get_text(" ", strip=True)
     items: dict[str, dict] = {}
@@ -961,12 +962,12 @@ def _parse_wp_staff_grid(html: str) -> list[dict]:
         if not link or not heading:
             continue
         name = re.sub(r"\s+", " ", heading.get_text(" ", strip=True))
-        slug = urlparse(link["href"]).path.rstrip("/").rsplit("/", 1)[-1]
+        slug = urlparse(attr(link, "href")).path.rstrip("/").rsplit("/", 1)[-1]
         if not name or not slug:
             continue
         parts = [re.sub(r"\s+", " ", t) for t in card.get_text("\n", strip=True).split("\n")]
         title = next((t for t in parts if t and t != name and not t.lower().startswith("read bio")), "")
-        depts = [categories[c] for c in re.findall(r"uabb-masonary-cat-(\d+)", " ".join(card.get("class", []))) if c in categories]
+        depts = [categories[c] for c in re.findall(r"uabb-masonary-cat-(\d+)", attr(card, "class")) if c in categories]
         items[slug] = {
             "constituent_id": f"wpstaff:{slug}"[:64],
             "full_name": name,
@@ -993,7 +994,7 @@ def _parse_wp_staff_profile(html: str, name: str) -> dict:
     for tag in soup(["script", "style", "nav", "header", "footer"]):
         tag.decompose()
     hidden = soup.select_one("[data-cfemail]")
-    email = _decode_cf_email("#" + hidden["data-cfemail"]) if hidden else None
+    email = _decode_cf_email("#" + attr(hidden, "data-cfemail")) if hidden else None
     parts = [re.sub(r"\s+", " ", t) for t in soup.get_text("\n", strip=True).split("\n") if t.strip()]
     starts = [i for i, t in enumerate(parts) if t == name]
     parts = parts[starts[-1] :] if starts else parts
@@ -1068,7 +1069,7 @@ def find_directory_links(home_html: str, base: str) -> list[str]:
     host = urlparse(base).hostname or ""
     scored: dict[str, int] = {}
     for a in BeautifulSoup(home_html, "lxml").find_all("a", href=True):
-        url = urljoin(base + "/", a["href"].strip()).split("#")[0]
+        url = urljoin(base + "/", attr(a, "href").strip()).split("#")[0]
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or parsed.hostname != host:
             continue
@@ -1139,7 +1140,7 @@ async def _click_through(url: str, wait_after_click_ms: int = 1200) -> list[str]
 def _card_ids(pages_html: list[str]) -> set[str]:
     """Every card's constituent id, placeholder cards too: the label counts them."""
     return {
-        el["data-constituent-id"]
+        attr(el, "data-constituent-id")
         for html in pages_html
         for el in BeautifulSoup(html, "lxml").select(".fsConstituentItem[data-constituent-id]")
     }
@@ -1207,7 +1208,7 @@ async def _read_constituent_directory(url: str, school_names: list[str | None], 
         if pages_html is None:
             pages_html = await _click_through(url)
     else:
-        pages_html, short = await _read_every_page(url, pages_html)
+        pages_html, short = await _read_every_page(url, pages_html or [])
     people = list({item["constituent_id"]: item for html in pages_html for item in _parse_page(html)}.values())
     blurred = _shares_words_with_a_sibling(people, school_names)
     if blurred:

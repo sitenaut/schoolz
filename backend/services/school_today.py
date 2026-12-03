@@ -41,6 +41,7 @@ from schemas import (
     TodayLunchOut,
     TodaySaccOut,
     TodayTransportationOut,
+    TodayWeatherOut,
 )
 from services import i18n_strings, rotation_day
 from services import specials as specials_svc
@@ -153,6 +154,8 @@ def _item_date_range(item: SchoolContentItem) -> list[date]:
     exclusive day-after-the-last-day (confirmed real: Nov 5 start, Nov 7
     end, covering Nov 5-6) - a timed item's end_date, if it spans a later
     calendar day at all, is treated as inclusive of that day instead."""
+    if item.start_date is None:
+        return []
     start_d = local_date(item.start_date)
     if not item.end_date:
         return [start_d]
@@ -348,7 +351,7 @@ async def build_today(db: AsyncSession, school: School, today: date | None = Non
     # Of the items that began before the window, only closures, delays and
     # early dismissals: a six-week fundraiser that started last month isn't
     # news on this week's card, but a recess still running is.
-    items = [i for i in rows if _applies(i, school) and (local_date(i.start_date) >= range_start or _is_status_item(i))]
+    items = [i for i in rows if i.start_date is not None and _applies(i, school) and (local_date(i.start_date) >= range_start or _is_status_item(i))]
 
     by_day: dict[date, list[SchoolContentItem]] = {}
     for i in items:
@@ -363,15 +366,20 @@ async def build_today(db: AsyncSession, school: School, today: date | None = Non
     def rotation_item(d: date) -> SchoolContentItem | None:
         return next((i for i in by_day.get(d, []) if _is_rotation_item(i)), None)
 
-    def rotation(d: date) -> str | None:
+    def rotation_key(d: date) -> str | None:
         item = rotation_item(d)
-        return i18n_strings.rotation_label(rotation_day.parse(item.title).key, lang) if item else None
+        parsed = rotation_day.parse(item.title) if item else None
+        return parsed.key if parsed else None
+
+    def rotation(d: date) -> str | None:
+        key = rotation_key(d)
+        return i18n_strings.rotation_label(key, lang) if key else None
 
     def rotation_en(d: date) -> str | None:
         # What specials.rotation_number parses ("Day N", "Day C"); `rotation`
         # is localized for display ("Día N") and never matches it.
-        item = rotation_item(d)
-        return i18n_strings.rotation_label(rotation_day.parse(item.title).key, "en") if item else None
+        key = rotation_key(d)
+        return i18n_strings.rotation_label(key, "en") if key else None
 
     def rotation_blocks(d: date) -> list[str] | None:
         item = rotation_item(d)
@@ -567,10 +575,11 @@ async def build_today(db: AsyncSession, school: School, today: date | None = Non
         else None
     )
     next_rot = None
-    if rotation_blocks(next_day):
+    next_rotation_day = rotation(next_day)
+    if next_rotation_day and rotation_blocks(next_day):
         next_rot = NextRotationOut(
             label=next_label,
-            rotation_day=rotation(next_day),
+            rotation_day=next_rotation_day,
             blocks=rotation_blocks(next_day),
             long_blocks=is_long_block(next_day),
         )
@@ -608,7 +617,7 @@ async def build_today(db: AsyncSession, school: School, today: date | None = Non
         current_period=period,
         transportation=transportation,
         lunch=lunch,
-        weather=weather,
+        weather=TodayWeatherOut.model_validate(weather) if weather else None,
         sacc=sacc,
         contacts=contacts,
         upcoming=upcoming,

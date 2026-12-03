@@ -33,6 +33,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from services import handtyped_directory, role_pages
+from services.html_attr import attr
 
 _HEADERS = {"User-Agent": "Mozilla/5.0 (schoolz directory sync)"}
 _MARKER = "smartsites.parentsquare.com"
@@ -81,11 +82,11 @@ def parse_footer(html: str) -> dict:
     address = phone = None
     link = soup.select_one(".school-footer-seven-address-info a")
     if link:
-        label = (link.get("aria-label") or link.get_text(" ", strip=True)).strip()
+        label = (attr(link, "aria-label") or link.get_text(" ", strip=True)).strip()
         address = re.sub(r"^Address:?\s*", "", label, flags=re.I).strip() or None
     tel = soup.select_one("footer a[href^='tel:']")
     if tel:
-        phone = tel.get_text(strip=True) or re.sub(r"^Phone:?\s*", "", tel.get("aria-label") or "", flags=re.I).strip() or None
+        phone = tel.get_text(strip=True) or re.sub(r"^Phone:?\s*", "", attr(tel, "aria-label"), flags=re.I).strip() or None
     if phone:  # Cinnaminson's footers print the country code: "+1 856-829-7770"
         phone = re.sub(r"^\+1[\s-]*", "", phone)
     return {"address": address, "main_phone": phone}
@@ -99,7 +100,7 @@ def find_directory_links(home_html: str, base_url: str) -> list[str]:
     urls: list[str] = []
     for a in soup.find_all("a", href=True):
         if _DIRECTORY_LINK_RE.match(a.get_text(" ", strip=True)):
-            url = urljoin(base_url.rstrip("/") + "/", a["href"])
+            url = urljoin(base_url.rstrip("/") + "/", attr(a, "href"))
             if url not in urls:
                 urls.append(url)
     fallback = base_url.rstrip("/") + "/staff-directory"
@@ -136,7 +137,7 @@ def parse_directory(fragment: str) -> list[dict]:
     # Location column naming each person's school, which the roster scan
     # splits on (`locations`), and a message button carrying the email.
     for row in soup.select("tr[data-staff-name]"):
-        name = " ".join((row.get("data-staff-name") or "").split())
+        name = " ".join(attr(row, "data-staff-name").split())
         if not name:
             continue
         cells = [c.get_text(" ", strip=True) for c in row.find_all("td")]
@@ -146,7 +147,7 @@ def parse_directory(fragment: str) -> list[dict]:
         title_i = col.get("title", 1)
         title = cells[title_i] if len(cells) > title_i and cells[title_i] else None
         btn = row.select_one("[data-staff-email]")
-        email = _decode_email(btn.get("data-staff-email") if btn else None)
+        email = _decode_email(attr(btn, "data-staff-email") if btn else None)
         entry = {
             # Name only, as before emails were read: rows already stored keep their id.
             "constituent_id": _constituent_id(name, None),
@@ -164,7 +165,7 @@ def parse_directory(fragment: str) -> list[dict]:
     # last name split by a <br>, the full name on the message button.
     for card in soup.select("li.ss-directory-ppl-list__card"):
         btn = card.select_one("[data-staff-name]")
-        name = " ".join((btn.get("data-staff-name") or "").split()) if btn else ""
+        name = " ".join(attr(btn, "data-staff-name").split()) if btn else ""
         if not name:
             name_el = card.select_one(".dir_name")
             name = " ".join(name_el.get_text(" ", strip=True).split()) if name_el else ""
@@ -172,7 +173,7 @@ def parse_directory(fragment: str) -> list[dict]:
             continue
         title_el = card.select_one(".dir_title")
         title = title_el.get_text(" ", strip=True) if title_el else ""
-        email = _decode_email(btn.get("data-staff-email") if btn else None)
+        email = _decode_email(attr(btn, "data-staff-email") if btn else None)
         out.append(
             {
                 "constituent_id": _constituent_id(name, email),
@@ -193,7 +194,7 @@ def parse_directory(fragment: str) -> list[dict]:
         slots = [t.get_text(" ", strip=True) for t in card.select(".stack-directory-title")]
         titles = [t for t in slots if t]
         btn = card.select_one("[data-staff-email]")
-        email = _decode_email(btn.get("data-staff-email") if btn else None)
+        email = _decode_email(attr(btn, "data-staff-email") if btn else None)
         out.append(
             {
                 "constituent_id": _constituent_id(name, email),
@@ -213,7 +214,7 @@ async def _legacy_directory(client: httpx.AsyncClient, first_html: str, page_url
     entries = parse_directory(first_html)
     pages = []
     for a in BeautifulSoup(first_html, "lxml").find_all("a", href=_LEGACY_PAGE_RE):
-        url = urljoin(page_url, a["href"])
+        url = urljoin(page_url, attr(a, "href"))
         if url not in pages:
             pages.append(url)
     for url in pages[:_MAX_LEGACY_PAGES]:

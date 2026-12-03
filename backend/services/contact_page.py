@@ -13,14 +13,17 @@ import logging
 import os
 import re
 import time
+from typing import cast
 from urllib.parse import urljoin, urlparse
 
 from anthropic import AsyncAnthropic
+from anthropic.types import ToolParam
 from bs4 import BeautifulSoup
 
 import observability
 import scraper_client
 from services import haiku
+from services.html_attr import attr
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +81,7 @@ def find_contact_page(home_html: str, home_url: str) -> str | None:
     for a in soup.select("a[href]"):
         # Perth Amboy's schools call it "Contact Us & Directions".
         if re.fullmatch(r"\s*contact(\s+us)?(\s*(?:&|and)\s*directions)?\s*", a.get_text(" ", strip=True), re.I):
-            url = urljoin(home_url, a["href"])
+            url = urljoin(home_url, attr(a, "href"))
             if urlparse(url).netloc == host:
                 return url
     return None
@@ -135,7 +138,7 @@ async def fetch_contacts(school_website_url: str, known: tuple[str, list[dict]] 
         max_tokens=2000,
         **haiku.CALL_KWARGS,
         system=_SYSTEM,
-        tools=[_TOOL],
+        tools=[cast(ToolParam, _TOOL)],
         tool_choice={"type": "tool", "name": "record_contacts"},
         messages=[{"role": "user", "content": text}],
     )
