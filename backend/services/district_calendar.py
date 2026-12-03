@@ -26,6 +26,7 @@ from icalendar import Calendar
 from icalendar.prop import vRecur
 
 from services import incidentiq, rotation_day
+from services.html_attr import attr
 
 logger = logging.getLogger(__name__)
 
@@ -63,10 +64,19 @@ def _as_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
 
+def _moment(value) -> datetime:
+    """_as_datetime's value, raising on anything that isn't a date: a caller
+    skips the event rather than store it with no time."""
+    moment, _ = _as_datetime(value)
+    if moment is None:
+        raise ValueError(f"not an iCal date: {value!r}")
+    return moment
+
+
 def _instant(value) -> datetime:
     """For matching an occurrence to a RECURRENCE-ID or EXDATE however each
     spells its time (a TZID, UTC, or a bare date)."""
-    return _as_datetime(value)[0].astimezone(UTC)
+    return _moment(value).astimezone(UTC)
 
 
 def _occurrences(component, start_value) -> list:
@@ -159,7 +169,7 @@ def description_text(raw: str | None) -> str | None:
         # Keep the destination when the link text doesn't already show it,
         # since the text alone ("Sign up here") is useless without the href.
         label = a.get_text().strip()
-        href = a["href"].strip()
+        href = attr(a, "href").strip()
         if href and href not in label and not href.startswith("mailto:"):
             a.replace_with(f"{label} ({href})" if label else href)
     for el in soup.find_all(_BLOCK_TAGS):
@@ -184,7 +194,7 @@ async def fetch_district_calendar(ics_url: str, timeout: float = 30.0, since: da
         body = resp.content
 
     try:
-        cal = Calendar.from_ical(body)
+        cal = Calendar.from_ical(body)  # pyright: ignore[reportArgumentType] - it decodes bytes itself; the stub says str
     except Exception as exc:  # noqa: BLE001
         logger.warning("district_calendar_parse_failed", extra={"url": ics_url, "error": str(exc)})
         return []
@@ -195,9 +205,10 @@ async def fetch_district_calendar(ics_url: str, timeout: float = 30.0, since: da
     for component in cal.walk("VEVENT"):
         recurrence_id = component.get("RECURRENCE-ID")
         if component.get("UID") and recurrence_id is not None:
+            # An unreadable RECURRENCE-ID replaces nothing; the series stands.
             try:
                 overridden.add((str(component.get("UID")), _instant(recurrence_id.dt)))
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
 
     regenerated_uids = "/sndreq/generateCalendarICS.php" in ics_url
@@ -234,13 +245,13 @@ async def fetch_district_calendar(ics_url: str, timeout: float = 30.0, since: da
             # replaces.
             recurrence_id = component.get("RECURRENCE-ID")
             if uid and recurrence_id is not None:
-                uid = f"{uid}#{_as_datetime(recurrence_id.dt)[0].isoformat()}"
+                uid = f"{uid}#{_moment(recurrence_id.dt).isoformat()}"
 
             starts = [dtstart.dt]
             if recurrence_id is None and component.get("RRULE") is not None:
                 starts = _occurrences(component, dtstart.dt)
             for value in starts:
-                occ_start, _ = _as_datetime(value)
+                occ_start = _moment(value)
                 occ_end = end + (occ_start - start) if end is not None else None
                 if since and _instant(occ_end or occ_start) < since:
                     continue
@@ -325,12 +336,47 @@ def _school_tells(name: str, short_name: str | None) -> tuple[list[str], str | N
     return names, initials if len(initials) >= 3 else None, loose if len(loose) >= 3 and loose != initials else None
 
 
+# Carteret's calendar labels a row with a closing parenthetical instead of
+# "only": "Early Dismissal - Parent/Teacher Meetings (High School)", "Back to
+# School Night (Nathan Hale)". It narrows only when everything inside names a
+# kind of school or one of the district's own, so "(Thanksgiving)" never does.
+_TRAILING_PAREN_RE = re.compile(r"\(([^()]+)\)\s*$")
+_PAREN_SPLIT_RE = re.compile(r"\s*(?:,|&|/|\band\b)\s*", re.I)
+_PAREN_TYPE_WORDS = {
+    "elementary": "elementary", "elementaries": "elementary", "middle": "middle",
+    "high": "high", "junior high": "middle", "jr high": "middle", "jr. high": "middle",
+}
+
+
+def _types_in_parenthetical(title: str, schools: list[tuple[str, str | None, str | None]] | None) -> set[str]:
+    m = _TRAILING_PAREN_RE.search(title)
+    if not m:
+        return set()
+    types: set[str] = set()
+    for part in (p for p in _PAREN_SPLIT_RE.split(m.group(1)) if p.strip()):
+        label = re.sub(r"\s+schools?$", "", part.strip(), flags=re.I).lower()
+        if label in _PAREN_TYPE_WORDS:
+            types.add(_PAREN_TYPE_WORDS[label])
+            continue
+        hit = None
+        for name, short_name, school_type in schools or []:
+            names, initials, _loose = _school_tells(name, short_name)
+            if school_type and (part.strip().lower() in {n.lower() for n in names} or part.strip() == initials):
+                hit = school_type
+                break
+        if hit is None:
+            return set()
+        types.add(hit)
+    return types
+
+
 def _types_named_only(title: str, schools: list[tuple[str, str | None, str | None]] | None) -> list[str] | None:
     # Hamilton's "One-Session Day - All Students / HS Only Exam #2": everyone's.
     if _ALL_STUDENTS_RE.search(title):
         return None
     says_only = bool(_ONLY_RE.search(title))
     types = {t for rx, t in _ONLY_TYPE_WORDS if rx.search(title)} if says_only else set()
+    types |= _types_in_parenthetical(title, schools)
     loose_types: list[str] = []
     for name, short_name, school_type in schools or []:
         names, initials, loose = _school_tells(name, short_name)

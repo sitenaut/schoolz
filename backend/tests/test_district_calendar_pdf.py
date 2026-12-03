@@ -234,3 +234,46 @@ async def test_a_calendar_address_a_browser_downloads_behind_a_bot_check(monkeyp
     monkeypatch.setattr(scraper_client, "fetch_raw_bytes", not_a_pdf)
     with pytest.raises(ValueError, match="isn't a PDF"):
         await district_calendar_pdf.fetch_pdf(url)
+
+
+@pytest.mark.anyio
+async def test_an_unchanged_pdf_narrows_stored_rows_by_a_closing_parenthetical(monkeypatch):
+    # Carteret's "(High School)" rows were stored before the parenthetical was
+    # read as scoping; the next run of the same file narrows them, no model call.
+    import uuid
+    from datetime import datetime
+
+    import database
+    from models import District, School, SchoolContentItem
+    from scheduler.jobs import district_calendar_pdf_scan
+    from services import district_calendar_pdf
+
+    data = b"%PDF-1.4 same calendar"
+    digest = district_calendar_pdf.content_hash(data)
+
+    async def fake_fetch(url):
+        return "https://x.example/cal.pdf", data
+
+    async def no_model(_):
+        raise AssertionError("an unchanged file must not be read again")
+
+    monkeypatch.setattr(district_calendar_pdf, "fetch_pdf", fake_fetch)
+    monkeypatch.setattr(district_calendar_pdf, "extract_events", no_model)
+    async with database.SessionLocal() as db:
+        district = District(name=f"Carteret {uuid.uuid4().hex[:6]}", calendar_pdf_url="https://x.example/cal")
+        db.add(district)
+        await db.flush()
+        db.add_all([
+            School(name="Carteret High School", slug=f"ch-{uuid.uuid4().hex[:6]}", district_id=district.id, school_type="high"),
+            School(name="Columbus Elementary School", slug=f"col-{uuid.uuid4().hex[:6]}", district_id=district.id, school_type="elementary"),
+        ])
+        row = SchoolContentItem(
+            scope="district", district_id=district.id, category="event", is_all_day=True, source=district_calendar_pdf.SOURCE,
+            title="Early Dismissal - Parent/Teacher Meetings (High School)", start_date=datetime(2026, 10, 22, tzinfo=district_calendar_pdf.TZ),
+            external_uid=f"{district_calendar_pdf.UID_PREFIX}:{digest}:2026-10-22:x",
+        )
+        db.add(row)
+        await db.flush()
+        out = await district_calendar_pdf_scan.run(db, {"district_id": district.id})
+        assert "1 narrowed" in out
+        assert row.applies_to_school_types == ["high"]
