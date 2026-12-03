@@ -18,6 +18,10 @@ _TZ = ZoneInfo("America/New_York")
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
+def _label(entry: dict) -> str:
+    return " ".join(str(entry[k]) for k in ("school_type", "meal_type", "period_label") if entry.get(k))
+
+
 def _today() -> date:
     return datetime.now(_TZ).date()
 
@@ -71,6 +75,9 @@ async def run(db: AsyncSession, params: dict) -> str | None:
     dead: list[str] = []
     parsed_days: dict[str, list[dict] | None] = {}  # one PDF can serve several school types; None = gone
     for entry in discovered:
+        if entry.get("dead"):
+            dead.append(_label(entry))
+            continue
         # A file named for one school (Swedesboro's Hill, Franklin's Janvier)
         # is that school's own menu, which outranks the district's.
         owner = (
@@ -98,7 +105,7 @@ async def run(db: AsyncSession, params: dict) -> str | None:
                 parsed_days[parse_key] = None
         days = parsed_days[parse_key]
         if days is None:
-            dead.append(f"{entry['school_type']} {entry['meal_type']} {entry['period_label']}")
+            dead.append(_label(entry))
             continue
         if not days:
             record_parse_issue("lunch_menu.scan", "menu_parse_empty", url=entry["pdf_url"][:200], school_type=entry["school_type"])
