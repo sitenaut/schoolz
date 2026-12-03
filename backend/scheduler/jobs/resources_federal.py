@@ -14,7 +14,7 @@ import json
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from resources.refresh import refresh_federal
+from resources.federal import refresh_federal
 from scheduler.registry import register_job
 
 # Empty on purpose: the programs (`FAMILY_ALNS`) and the window

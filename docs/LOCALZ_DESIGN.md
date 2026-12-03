@@ -383,8 +383,10 @@ against the live site.
 
 ### Federal programs adapter (SAM.gov assistance listings + USAspending)
 
-Job `resources.federal`, weekly (Wednesday 5:23 ET); `resources/federal.py`,
-`refresh.refresh_federal`, migration 0156.
+Job `resources.federal`, weekly (Wednesday 5:23 ET); `resources/federal.py`
+(client, normalization and `refresh_federal`, which writes only its own two
+tables, so the module sits outside the Localz listing-write semgrep rules),
+migration 0156.
 
 **What these sources are, and aren't.** A SAM.gov *assistance listing*
 (the old CFDA number, the ALN, e.g. `10.551` SNAP) describes a federal

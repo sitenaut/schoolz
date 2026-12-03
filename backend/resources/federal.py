@@ -17,17 +17,29 @@ string would reach traces, logs and job runs. Errors raised here still
 name the path only, and `raise_for_status()` is never used.
 
 USAspending needs no key.
+
+`refresh_federal` (bottom) is the job's whole run. It writes only
+`federal_programs` and `federal_recipients`, never a listing, which is why
+this module is outside the Localz semgrep rules on listing writes
+(.semgrep/localz.yml); a listing write never belongs here.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
+import os
 import re
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models import FederalProgram, FederalRecipient, ResourceOrganization, ResourceService
+from scheduler import progress
 
 from .nj211 import USER_AGENT
 
@@ -442,3 +454,223 @@ def recipients(awards: list[dict], subawards: list[dict]) -> list[dict[str, Any]
         row["content_hash"] = _digest({k: v for k, v in row.items() if k != "content_hash"})
         rows.append(row)
     return rows
+
+
+# ---- the refresh: writes federal_programs and federal_recipients only --------
+
+
+async def _refresh_programs(db: AsyncSession, sam: Any, alns: list[str], now: datetime, summary: dict) -> None:
+    """One SAM request per ALN. A listing SAM no longer has goes inactive;
+    an unchanged one (same hash) is only marked seen. KeyRejected and
+    RateLimited stop the loop and leave every stored program as it was."""
+    existing = {p.aln: p for p in (await db.execute(select(FederalProgram).where(FederalProgram.aln.in_(alns)))).scalars()}
+    for aln in alns:
+        try:
+            listing = await sam.listing(aln)
+        except SourceError as exc:
+            summary["errors"].append(str(exc)[:300])
+            continue
+        row = existing.get(aln)
+        if listing is None:
+            summary["programs_missing"].append(aln)
+            if row is not None:
+                row.status = "inactive"
+            continue
+        summary["programs"] += 1
+        if row is None:
+            row = FederalProgram(aln=aln)
+            db.add(row)
+            existing[aln] = row
+            summary["programs_new"] += 1
+        row.last_seen_at = now
+        digest = listing_hash(listing)
+        fields = program_fields(listing)
+        if fields["status"] == "inactive":
+            summary["programs_inactive"].append(aln)
+        if row.content_hash == digest:
+            continue
+        if row.content_hash:
+            summary["programs_changed"] += 1
+        fields.pop("published_at", None)
+        for attr, value in fields.items():
+            setattr(row, attr, value)
+        row.raw = listing
+        row.content_hash = digest
+        row.fetched_at = now
+    await db.commit()
+
+
+class _OrgMatcher:
+    """Localz organizations by name (their own, or a service's
+    organization name) and by street address, for matching recipients."""
+
+    def __init__(self) -> None:
+        self.by_name: dict[str, str] = {}
+        self.by_address: dict[str, str] = {}
+
+    @classmethod
+    async def load(cls, db: AsyncSession) -> _OrgMatcher:
+        m = cls()
+        for org_id, name in (await db.execute(select(ResourceOrganization.id, ResourceOrganization.name))).all():
+            if key := match_key(name):
+                m.by_name.setdefault(key, str(org_id))
+        rows = await db.execute(
+            select(ResourceService.organization_id, ResourceService.organization_name, ResourceService.address, ResourceService.postal_code).where(
+                ResourceService.organization_id.is_not(None)
+            )
+        )
+        for org_id, org_name, street, postal in rows.all():
+            if org_id is None:
+                continue
+            if key := match_key(org_name):
+                m.by_name.setdefault(key, org_id)
+            if key := address_key(street, postal):
+                m.by_address.setdefault(key, org_id)
+        return m
+
+    def match(self, name: str, address: dict | None) -> tuple[str | None, str | None]:
+        if org_id := self.by_name.get(match_key(name)):
+            return org_id, "name"
+        address = address or {}
+        if (key := address_key(address.get("street"), address.get("postal_code"))) and (org_id := self.by_address.get(key)):
+            return org_id, "address"
+        return None, None
+
+
+def _day(value: str | None) -> date | None:
+    try:
+        return date.fromisoformat(value[:10]) if value else None
+    except ValueError:
+        return None
+
+
+async def _refresh_recipients(db: AsyncSession, usa: Any, alns: list[str], window_days: int, now: datetime, summary: dict) -> None:
+    """Every NJ grant and subgrant under `alns` in the window, folded into
+    one row per recipient x ALN. Rows are never deleted (a recipient whose
+    grant ended just stops being seen), and a run that couldn't read both
+    kinds completely writes nothing, so a partial read can't shrink the
+    amounts."""
+    end = now.date()
+    start = end - timedelta(days=window_days)
+    fetched: dict[str, list[dict]] = {}
+    for level in ("awards", "subawards"):
+        rows: list[dict] = []
+        for page in range(1, MAX_PAGES + 1):
+            try:
+                batch, more = await usa.page(level, alns, start, end, page)
+            except SourceError as exc:
+                summary["errors"].append(str(exc)[:300])
+                return
+            rows.extend(batch)
+            if not more:
+                break
+        else:
+            summary["errors"].append(f"{level}: stopped after {MAX_PAGES} pages")
+            return
+        fetched[level] = rows
+        summary[level] = len(rows)
+        await progress.checkpoint(summary)
+
+    grouped = recipients(fetched["awards"], fetched["subawards"])
+    matcher = await _OrgMatcher.load(db)
+    existing = {(r.recipient_key, r.aln): r for r in (await db.execute(select(FederalRecipient))).scalars()}
+    # A reviewer's decision is about the recipient, so a program row that
+    # appears later starts with it.
+    decided = {r.recipient_key: r for r in existing.values() if r.review_status != "open"}
+    for g in grouped:
+        row = existing.get((g["recipient_key"], g["aln"]))
+        if row is None:
+            row = FederalRecipient(recipient_key=g["recipient_key"], aln=g["aln"], first_seen_at=now)
+            if (prior := decided.get(g["recipient_key"])) is not None:
+                row.review_status, row.reviewed_by_user_id, row.reviewed_at = prior.review_status, prior.reviewed_by_user_id, prior.reviewed_at
+            db.add(row)
+            existing[(g["recipient_key"], g["aln"])] = row
+            summary["new_rows"] += 1
+        row.last_seen_at = now
+        if row.content_hash != g["content_hash"]:
+            row.recipient_uei = g["recipient_uei"]
+            row.name = g["name"]
+            row.address = g["address"]
+            row.county = g["county"]
+            row.amount = Decimal(str(g["amount"]))
+            row.period_start = _day(g["period_start"])
+            row.period_end = _day(g["period_end"])
+            row.prime_or_sub = g["prime_or_sub"]
+            row.kind = g["kind"]
+            row.raw = {"awards": g["awards"], "via": g["via"]}
+            row.content_hash = g["content_hash"]
+        # Every run: Localz's organizations change between runs. A state
+        # agency is never suggested, so it needs no match.
+        row.organization_id, row.match_reason = (None, None) if row.kind == "state" else matcher.match(row.name, row.address)
+    await db.commit()
+
+    by_recipient: dict[str, FederalRecipient] = {}
+    for g in grouped:
+        by_recipient.setdefault(g["recipient_key"], existing[(g["recipient_key"], g["aln"])])
+    summary["recipients"] = len(by_recipient)
+    summary["matched"] = sum(1 for r in by_recipient.values() if r.organization_id)
+    summary["suggested"] = sum(
+        1 for r in by_recipient.values() if not r.organization_id and r.kind == "organization" and r.review_status == "open"
+    )
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def refresh_federal(db: AsyncSession, cfg: dict, sam: Any = None, usa: Any = None) -> dict:
+    """Step 1, programs from SAM.gov (needs SAM_GOV_API_KEY); step 2, NJ
+    recipients from USAspending (no key). A missing or refused key stops
+    step 1 only. `sam`/`usa` are for tests."""
+    alns = sorted(cfg.get("alns") or FAMILY_ALNS)
+    window_days = int(cfg.get("window_days") or RECIPIENT_WINDOW_DAYS)
+    summary: dict[str, Any] = {
+        "key": "ok",
+        "programs": 0,
+        "programs_new": 0,
+        "programs_changed": 0,
+        "programs_missing": [],
+        "programs_inactive": [],
+        "awards": 0,
+        "subawards": 0,
+        "recipients": 0,
+        "new_rows": 0,
+        "matched": 0,
+        "suggested": 0,
+        "errors": [],
+    }
+    now = _now()
+    owns_sam = sam is None
+    try:
+        if owns_sam:
+            sam = SamClient(os.getenv("SAM_GOV_API_KEY"))
+            await sam.__aenter__()
+        await _refresh_programs(db, sam, alns, now, summary)
+    except KeyMissing:
+        summary["key"] = "missing"
+    except KeyRejected:
+        await db.rollback()
+        summary["key"] = "rejected"
+        logger.warning("federal_sam_key_rejected")
+    except RateLimited:
+        await db.commit()
+        summary["key"] = "rate_limited"
+        logger.warning("federal_sam_rate_limited")
+    finally:
+        summary["sam_requests"] = getattr(sam, "requests", None)
+        if owns_sam and sam is not None:
+            await sam.__aexit__(None, None, None)
+    await progress.checkpoint(summary)
+
+    owns_usa = usa is None
+    if owns_usa:
+        usa = UsaspendingClient()
+        await usa.__aenter__()
+    try:
+        await _refresh_recipients(db, usa, recipient_alns(alns), window_days, now, summary)
+    finally:
+        summary["usaspending_requests"] = getattr(usa, "requests", None)
+        if owns_usa:
+            await usa.__aexit__(None, None, None)
+    summary["errors"] = summary["errors"][:10]
+    return summary

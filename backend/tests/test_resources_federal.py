@@ -27,11 +27,12 @@ from models import (
     UserRole,
 )
 from resources import federal
-from resources.refresh import refresh_federal
+from resources.federal import refresh_federal
 from scheduler.errors import parse_warning
 from scheduler.jobs import resources_federal
 
-KEY = "sam-test-key-0123456789"
+# As long as a real key, and plainly not one.
+KEY = "k" * 40
 
 # The shape of SAM's assistance listing search (open.gsa.gov, "Assistance
 # Listings API"), trimmed to the fields the adapter reads.
