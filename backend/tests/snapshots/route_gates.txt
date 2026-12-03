@@ -34,6 +34,8 @@ GET    /admin/permissions  super_admin
 GET    /admin/resources/changes  perm:resources.view
 POST   /admin/resources/changes/{change_id}/approve  perm:resources.manage
 POST   /admin/resources/changes/{change_id}/reject  perm:resources.manage
+GET    /admin/resources/federal-recipients  perm:resources.view
+PATCH  /admin/resources/federal-recipients/{key}  perm:resources.manage
 GET    /admin/resources/listings  perm:resources.view
 DELETE /admin/resources/listings/{service_id}  perm:resources.manage
 GET    /admin/resources/listings/{service_id}  perm:resources.view

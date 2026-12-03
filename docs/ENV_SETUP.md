@@ -151,6 +151,16 @@ SCRAPER_API_KEY=<any long random string>
 LOCAL_EVENTS_SCRAPER_KEY=
 LOCAL_EVENTS_SCRAPER_URL=
 
+# Localz federal programs (job resources.federal, docs/LOCALZ_DESIGN.md,
+# "Federal programs adapter"): the owner's personal SAM.gov public API key
+# (sam.gov -> Profile -> Account details), in the schoolz-local vault; in
+# prod a Fly secret on schoolz-api. It expires every 90 days, and the job
+# then warns resource_key_expired: renew it on sam.gov, update 1Password and
+# the Fly secret. Unset, the job skips SAM and still reads USAspending, which
+# needs no key. Sent only in the X-Api-Key header, never in a URL (URLs reach
+# traces and logs).
+SAM_GOV_API_KEY=
+
 # Gmail OAuth (for the email parser - "Connect Gmail" on /admin/email). NOT needed
 # for Smore newsletter scanning (/admin/newsletters), which needs no Google
 # credentials at all. See README.md's "Gmail OAuth" step for how to create these

@@ -10,12 +10,15 @@ import {
   type HeldChange,
   type LiveListing,
   type QueueItem,
+  type Suggestion,
   approveChange,
   fetchChanges,
   fetchCounts,
   fetchLiveListings,
   fetchQueue,
+  fetchSuggestions,
   rejectChange,
+  reviewSuggestion,
 } from "../lib/localzReview";
 import { ITEM_LABELS, STATUS_LABELS, type RequestStatus } from "../lib/providerPortal";
 
@@ -35,7 +38,28 @@ const LISTING_STATES = [
   { key: "inactive", label: "Inactive" },
 ];
 
-const TABS = ["requests", "changes", "listings"] as const;
+const SUGGESTION_STATES = [
+  { key: "open", label: "To look at" },
+  { key: "listed", label: "Listed" },
+  { key: "dismissed", label: "Not a provider" },
+  { key: "all", label: "All" },
+];
+
+const SUGGESTION_KINDS = [
+  { key: "organization", label: "Organizations" },
+  { key: "government", label: "Counties, towns and schools" },
+  { key: "all", label: "Both" },
+];
+
+const FUNDING: Record<Suggestion["prime_or_sub"], string> = {
+  prime: "federal grant",
+  sub: "passed on by",
+  both: "federal grant, and passed on by",
+};
+
+const dollars = (n: number) => n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+const TABS = ["requests", "changes", "listings", "suggestions"] as const;
 type Tab = (typeof TABS)[number];
 
 const LISTING_STATUS: Record<string, { tone: "ok" | "bad" | "warn"; label: string }> = {
@@ -67,7 +91,10 @@ export function LocalzReviewPage() {
   const [state, setState] = useState("open");
   const [rows, setRows] = useState<QueueItem[] | null>(null);
   const [changes, setChanges] = useState<HeldChange[] | null>(null);
-  const [counts, setCounts] = useState({ onboarding: 0, changes: 0 });
+  const [counts, setCounts] = useState<{ onboarding: number; changes: number; suggestions?: number }>({ onboarding: 0, changes: 0 });
+  const [suggestionState, setSuggestionState] = useState("open");
+  const [suggestionKind, setSuggestionKind] = useState("organization");
+  const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -76,6 +103,24 @@ export function LocalzReviewPage() {
     fetchChanges("pending").then(setChanges).catch(() => setChanges([]));
   }, [state]);
   useEffect(load, [load]);
+
+  useEffect(() => {
+    if (tab !== "suggestions") return;
+    fetchSuggestions(suggestionState, suggestionKind).then(setSuggestions).catch(() => setSuggestions([]));
+  }, [tab, suggestionState, suggestionKind]);
+
+  const markSuggestion = async (s: Suggestion, status: Suggestion["review_status"]) => {
+    setBusy(s.key);
+    try {
+      await reviewSuggestion(s.key, status);
+      setSuggestions((rows) => (rows ?? []).filter((r) => suggestionState === "all" || r.key !== s.key).map((r) => (r.key === s.key ? { ...r, review_status: status } : r)));
+      fetchCounts().then(setCounts).catch(() => undefined);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "Failed", tone: "bad" });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   useEffect(() => {
     if (tab !== "listings") return;
@@ -183,9 +228,88 @@ export function LocalzReviewPage() {
         <button type="button" className={`tab ${tab === "listings" ? "active" : ""}`} onClick={() => setTab("listings")}>
           Live listings
         </button>
+        <button type="button" className={`tab ${tab === "suggestions" ? "active" : ""}`} onClick={() => setTab("suggestions")}>
+          Possible missing providers {counts.suggestions ? `(${counts.suggestions})` : ""}
+        </button>
       </div>
 
-      {tab === "listings" ? (
+      {tab === "suggestions" ? (
+        <>
+          <p className="note">
+            NJ organizations paid by a federal family program (Head Start, WIC, LIHEAP, Emergency Solutions and others; USAspending, last two years) that no Localz listing names. Nothing here is published: invite one to list itself, or mark it.
+            The address is where they&apos;re registered, often an office rather than where families go.
+          </p>
+          <div className="chips" style={{ marginBottom: 8 }}>
+            {SUGGESTION_STATES.map((s) => (
+              <button key={s.key} type="button" className="chip" aria-pressed={suggestionState === s.key} onClick={() => {
+                  setSuggestions(null);
+                  setSuggestionState(s.key);
+                }}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <div className="chips" style={{ marginBottom: 12 }}>
+            {SUGGESTION_KINDS.map((k) => (
+              <button key={k.key} type="button" className="chip" aria-pressed={suggestionKind === k.key} onClick={() => {
+                  setSuggestions(null);
+                  setSuggestionKind(k.key);
+                }}>
+                {k.label}
+              </button>
+            ))}
+          </div>
+          {suggestions === null ? (
+            <p className="note">Loading…</p>
+          ) : suggestions.length === 0 ? (
+            <p className="note">Nothing here.</p>
+          ) : (
+            suggestions.map((s) => (
+              <section key={s.key} className="card" style={{ marginBottom: 12 }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <strong>{s.name}</strong>
+                  <span className="note">{[s.street, s.city, s.postal_code].filter(Boolean).join(", ")}{s.county ? ` · ${s.county} County` : ""}</span>
+                  {s.review_status !== "open" && (
+                    <Badge tone={s.review_status === "listed" ? "ok" : "warn"} dot={false}>
+                      {s.review_status === "listed" ? "Listed" : "Not a provider"}
+                    </Badge>
+                  )}
+                </div>
+                <div className="chips" style={{ marginTop: 8 }}>
+                  {s.programs.map((p) => (
+                    <Badge key={p.aln} tone="info" dot={false}>
+                      {p.title} ({p.aln})
+                    </Badge>
+                  ))}
+                </div>
+                <p className="note" style={{ marginTop: 8 }}>
+                  {dollars(s.amount)} · {FUNDING[s.prime_or_sub]}
+                  {s.via.length ? ` ${s.via.join("; ")}` : ""}
+                  {s.period_end ? ` · through ${new Date(`${s.period_end}T12:00:00`).toLocaleDateString()}` : ""}
+                </p>
+                {manage && (
+                  <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                    {s.review_status === "open" ? (
+                      <>
+                        <button className="btn" disabled={busy === s.key} onClick={() => markSuggestion(s, "listed")}>
+                          Now listed
+                        </button>
+                        <button className="btn" disabled={busy === s.key} onClick={() => markSuggestion(s, "dismissed")}>
+                          Not a provider families need
+                        </button>
+                      </>
+                    ) : (
+                      <button className="btn" disabled={busy === s.key} onClick={() => markSuggestion(s, "open")}>
+                        Put back
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            ))
+          )}
+        </>
+      ) : tab === "listings" ? (
         <>
           <p className="note">Listings providers look after. Least recently confirmed first - a program that closed without telling anyone stops confirming.</p>
           <div className="chips" style={{ marginBottom: 12, alignItems: "center" }}>

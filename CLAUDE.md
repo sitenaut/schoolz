@@ -140,6 +140,7 @@ Docs:
   - Only a *complete* list crawl may mark records missing; free-text search stays in POST bodies, never URLs.
   - `status = "hidden"` is a reviewer's takedown of a listing (a hijacked account, a closed program): anything that sets a listing's status, a refresh above all, must leave a hidden one alone.
   - ChildCareNJ (job `resources.childcarenj`): a family child care listing is someone's home - never store its street address or any provider email. Bump `childcarenj.NORMALIZE_VERSION` when `fields()` changes, or stored rows never pick it up.
+  - Federal programs (job `resources.federal`): the SAM.gov key goes only in the `X-Api-Key` header. SAM's docs show `?api_key=`, but a URL reaches OTel spans, httpx's log and its error messages, so never put the key in one. SAM gives a bad or expired key an empty 404. USAspending recipients are reviewer suggestions, never listings.
 - **`docs/BACKUPS.md`** — nightly encrypted `pg_dump` to R2 (`.github/workflows/backup.yml`), the restore drill, restoring for real.
   - The age private key exists only in the `schoolz-prod` vault; lose it and no backup can be restored.
   - The local database is dumped by `compose-local.sh` before `up`/`down`/`rm` (`scripts/backup-local.sh`); calling `docker compose` directly skips that.

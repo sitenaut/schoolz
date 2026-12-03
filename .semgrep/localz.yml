@@ -1,7 +1,8 @@
 rules:
   # Scraper side: backend/resources/ except the two modules that are the
   # write paths themselves (ownership.apply_source_fields for a scraper,
-  # portal.py for a provider's own edits), plus the Localz scheduler jobs.
+  # portal.py for a provider's own edits) and federal.py (its own tables
+  # only), plus the Localz scheduler jobs.
   - id: localz-listing-field-set-directly
     message: >-
       A Localz scraper writes listing fields only through
@@ -20,6 +21,8 @@ rules:
       exclude:
         - "/backend/resources/ownership.py"
         - "/backend/resources/portal.py"
+        # Writes only federal_programs and federal_recipients, never a listing.
+        - "/backend/resources/federal.py"
     pattern-either:
       # The columns nj211.summary_fields/detail_fields and
       # childcarenj.fields() hand to apply_source_fields.
@@ -62,6 +65,8 @@ rules:
       exclude:
         - "/backend/resources/ownership.py"
         - "/backend/resources/portal.py"
+        # Writes only federal_programs and federal_recipients, never a listing.
+        - "/backend/resources/federal.py"
     pattern-either:
       - patterns:
           - pattern: $ROW.status = $VALUE
