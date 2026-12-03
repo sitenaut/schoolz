@@ -17,7 +17,7 @@ history):
   `resource_category_map`, `resource_search_tallies` (no search analytics at
   all), `GET /resources/rules`, an income question, alerts,
   `page_extract_sources` / `csv_sources` / `hsds_sources` /
-  `program_rule_watch`, cross-source dedup, the 12/18-month freshness
+  `program_rule_watch`, the federal programs adapter (`resources.federal`), cross-source dedup, the 12/18-month freshness
   thresholds, the "marked out of date, then taken down" policy that
   `/localz/providers` and the request form state, any reader for a
   provider's own website or feed (the choice is only a reviewer flag), a
@@ -242,6 +242,7 @@ worth a human look); zero results is a WARNING, not success.
 | **HSDS feed / API** | NJ 211 via the NDP later; any HSDS publisher | `hsds_sources` | Same HSDS mapping as the NJ 211 adapter, so switching is a source change, not a model change. |
 | **Licensed directory** | findhelp | `hsds_sources` / CSV | Paid; offers API, CSV and widgets. Fallback if 211 says no. |
 | **Federal datasets** | HRSA health center sites (CSV), SAMHSA FindTreatment locator, USDA summer meal sites | `csv_sources`, `json_api_sources` | Public, structured, stable. Map to HSDS. |
+| **Federal programs and their NJ recipients** | SAM.gov assistance listings (ALNs), USAspending awards and subawards | `resources.federal` (see "Federal programs adapter") | Program reference text and ids for `program_rules`; recipients become reviewer suggestions only. |
 | **Child care providers** | ChildCareNJ.gov (state-regulated centers and registered family child care, with Grow NJ Kids ratings) | the `childcarenj` params of `resources.childcarenj` | **NJ 211 doesn't list individual daycares**, only the help around them (CCR&R subsidy/referral agencies, Early Head Start). See "ChildCareNJ adapter". data.nj.gov's "Licensed Child Care Centers" (`cru5-4rmm`) is from 2019: not usable. |
 | **Food pantry locators** | Food Bank of South Jersey's zip locator, Plentiful directory | `listing_page_sources` / per-platform adapter | Hours change weekly; refresh daily. Check each platform's terms; prefer asking FBSJ for an export. foodbanksj.org's robots.txt refuses AI crawlers by name and AI training but allows the rest, and its firewall turns AI tools away: read it with plain code and schoolz's own User-Agent (`schoolz-localz/1.0`), never a model, and a few requests apart (the third page in a row got a 403). Its Events Calendar REST API answers that client; the Tribe adapter would need that User-Agent, since it sends a browser's. |
 | **Static government pages** | DCF Family Success Centers list, county Boards of Social Services, county Code Blue pages, DCA program pages | `page_extract_sources` (render → Claude extraction to HSDS) | Low volume, high value. Store the page hash; only re-extract on change. |
@@ -375,6 +376,94 @@ against the live site.
 - Child care maps to the eligibility vocabulary through ages served and
   CCAP; special schedules (overnight, weekends, rotating shifts) are worth
   their own filter for parents who work shifts.
+
+### Federal programs adapter (SAM.gov assistance listings + USAspending)
+
+**Not built** (owner asked for the design 2026-12-03). Job
+`resources.federal`, weekly; `resources/federal.py`,
+`refresh.refresh_federal`.
+
+**What these sources are, and aren't.** A SAM.gov *assistance listing*
+(the old CFDA number, the ALN, e.g. `10.551` SNAP) describes a federal
+program: objective, who it's for, the agency, the website. It has no NJ
+places, hours or NJ income limits, so it never becomes a listing on its
+own. It's useful for two things:
+
+1. **A stable id and official text for the big programs**, the "Programs to
+   apply for" cards and the planned `program_rules` rows (SNAP, WIC, school
+   meals, LIHEAP, ...). Where to apply in NJ and NJ's thresholds still come
+   from NJ pages through `program_rule_watch`, never from SAM.
+2. **Finding NJ providers that 211 is missing.** USAspending files every
+   award under its ALN, so "who in NJ receives Head Start, Health Center,
+   Summer Food, Emergency Food & Shelter or Emergency Solutions money" names
+   the organizations actually running those programs locally. Those
+   organizations become suggestions for a reviewer. They never become
+   listings automatically.
+
+Grants.gov is out of scope: it lists funding organizations apply for, not
+help families apply for (maybe a provider-portal feature later).
+
+**Step 1: programs (SAM.gov).**
+
+- `FAMILY_ALNS`, a curated constant in `federal.py` of roughly 30 programs
+  that reach families. Starter list, each number to be checked against SAM
+  when it's added:
+  - Food: SNAP 10.551, WIC 10.557, School Lunch 10.555, School Breakfast
+    10.553, Summer Food Service 10.559, TEFAP 10.568, plus Summer EBT.
+  - Bills and cash: LIHEAP 93.568, TANF 93.558.
+  - Kids: Head Start 93.600, CCDF 93.575.
+  - Health: Health Centers 93.224, Medicaid 93.778, CHIP 93.767.
+  - Housing: ESG 14.231, Housing Choice Vouchers 14.871, EFSP 97.024.
+- `GET https://api.sam.gov/assistance-listings/v1/search`, one request per
+  ALN: about 30 a week. The key's limit is 1,000 a day, because the owner's
+  SAM login has a role on an active entity registration.
+- New table `federal_programs`, keyed by `aln`, with these columns:
+  - `title`, `agency`, `objective`
+  - `beneficiary_eligibility` and `applicant_eligibility`, kept word for
+    word
+  - `assistance_types`, `status`, `website`
+  - `raw` (jsonb), `content_hash`, `fetched_at`
+- Unchanged hashes are skipped, the same as ChildCareNJ.
+- Text shown to families goes through the existing translation pipeline.
+- A listing SAM no longer returns, or marks inactive, is marked inactive
+  here and never deleted.
+- `program_rules.program`, and any program card, refer to the program by
+  `aln`.
+
+**Step 2: NJ recipients (USAspending, no key).**
+
+- `POST https://api.usaspending.gov/api/v2/search/spending_by_award/` with
+  `program_numbers` = `FAMILY_ALNS`, NJ place of performance and grant
+  award types.
+- Also pull **subawards**: the state is often the prime recipient and passes
+  the money to local organizations.
+- New table `federal_recipients`, one row per recipient × ALN, with these
+  columns:
+  - `recipient_uei`, `name`, `address`, `county`, `aln`
+  - `amount`, `period_start` / `period_end`, `prime_or_sub`
+  - `raw` (jsonb), `content_hash`, `last_seen_at`
+- Each recipient is matched against `resource_organizations` by normalized
+  name and address. Anyone unmatched goes to the Localz reviewer as a
+  "possible missing provider". This follows the content-poisoning rule:
+  nothing from this source publishes by itself.
+- State agencies and pass-through recipients, such as NJ DHS and the
+  county boards, are expected and get filtered out. A recipient's address is
+  often an office rather than the place the service is delivered, which is
+  one more reason a person checks each one.
+
+**Rules.**
+
+- Send the honest User-Agent `schoolz-localz/1.0`.
+- **Zero results is a WARNING**, not success.
+- **A 401/403 from SAM means the key has expired** (public keys last 90
+  days). Raise a WARNING that says so, and keep the stored programs as they
+  are.
+- **The key travels in the URL** (`?api_key=`). If SAM accepts it in a
+  header, send it there instead. Otherwise no full SAM URL may reach logs,
+  telemetry, Sentry or `job_runs` output: log the path only.
+- **The key is the Fly secret `SAM_GOV_API_KEY`**, set by the owner and
+  copied from 1Password. It belongs to the owner's own SAM login; a SAM
+  system account is the upgrade if that ever matters.
 
 ### Freshness and trust
 
