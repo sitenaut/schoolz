@@ -97,7 +97,7 @@ async def _machine_addresses(host: str, port: int) -> list[str]:
         infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError:
         return []
-    addresses = sorted({info[4][0] for info in infos})
+    addresses = sorted({str(info[4][0]) for info in infos})
     _machines[host] = (time.monotonic(), addresses)
     return addresses
 
@@ -144,7 +144,13 @@ def _get_semaphore() -> asyncio.Semaphore:
 # "more than half of requests failing" alert, 2026-10-05).
 # A broken TLS certificate (Beck's nurse eBoard link, www2.eboard.com) is
 # the same: 9 renders, ~12 minutes, then the whole roster scan failed.
-_PERMANENT_ERRORS = ("ERR_NAME_NOT_RESOLVED", "Cannot navigate to invalid URL", "ERR_CERT_")
+# So is an address that is a file, not a page: a browser downloads it, and
+# the render fails "Download is starting" every time (Lenape's handbook link
+# and two Finalsite calendar PDFs behind Cloudflare, ~30 failed renders per
+# scraper a night, 2026-12-03). is_download() tells a caller to fetch the
+# file instead (fetch_raw_bytes with via="page").
+_DOWNLOAD_STARTED = "Download is starting"
+_PERMANENT_ERRORS = ("ERR_NAME_NOT_RESOLVED", "Cannot navigate to invalid URL", "ERR_CERT_", _DOWNLOAD_STARTED)
 
 # A render the scraper's watchdog killed ("Render exceeded the 900MB memory
 # budget and was killed") is killed again on the same machine, so it isn't
@@ -165,6 +171,12 @@ def _is_retryable(exc: Exception) -> bool:
             return False
         return exc.response.status_code in _RETRY_STATUSES
     return isinstance(exc, httpx.TransportError)
+
+
+def is_download(exc: BaseException) -> bool:
+    """Whether a render failed because the address is a file the browser
+    downloads rather than a page (see _PERMANENT_ERRORS)."""
+    return isinstance(exc, httpx.HTTPStatusError) and _DOWNLOAD_STARTED in exc.response.text
 
 
 def _exhausts_this_scraper(exc: Exception) -> bool:
@@ -342,12 +354,17 @@ async def fetch_paginated(
 
 
 
-async def fetch_raw_bytes(url: str, timeout_ms: int = 45_000) -> bytes:
+async def fetch_raw_bytes(url: str, timeout_ms: int = 45_000, via: str = "request") -> bytes:
     """A binary download (PDF, XLSX) for sites whose WAF 403s a plain GET.
     Asks /fetch-raw with via="request" (Playwright's HTTP client, no page:
     a page opens an inline PDF in its viewer and blew the render budget).
-    An answer counts only with exact bytes (`body_base64`) and, where the
-    scraper reports one, status 200; otherwise the next scraper is asked."""
+    via="page" navigates a real browser page and keeps the file it
+    downloads: for an address a render failed on with is_download(), behind
+    a bot check only a browser gets through (Finalsite's
+    /fs/resource-manager/view/ files behind Cloudflare). An answer counts
+    only with exact bytes (`body_base64`, which a page that downloads
+    nothing never has) and, where the scraper reports one, status 200;
+    otherwise the next scraper is asked."""
     services = _services()
     if not services:
         raise ScraperNotConfigured("SCRAPER_URL / SCRAPER_API_KEY are not configured")
@@ -357,7 +374,7 @@ async def fetch_raw_bytes(url: str, timeout_ms: int = 45_000) -> bytes:
             host = httpx.URL(service_url).host
             try:
                 result = await _post_to(
-                    service_url, api_key, "/fetch-raw", {"url": url, "timeout_ms": timeout_ms, "via": "request"},
+                    service_url, api_key, "/fetch-raw", {"url": url, "timeout_ms": timeout_ms, "via": via},
                     timeout_s=timeout_ms / 1000 * 2 + 10 + _queue_s(),
                 )
             except Exception as exc:

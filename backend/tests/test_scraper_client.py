@@ -376,6 +376,32 @@ def test_a_broken_certificate_is_not_retried():
     assert not _is_retryable(httpx.HTTPStatusError("bad gateway", request=req, response=resp))
 
 
+def test_an_address_that_downloads_a_file_is_not_retried():
+    """A render of a file fails "Download is starting" on every scraper the
+    same way: 9 renders per link set off the scraper alerts (2026-12-03)."""
+    req = httpx.Request("POST", "http://scraper/fetch-html")
+    download = httpx.HTTPStatusError("bad gateway", request=req, response=httpx.Response(
+        502, request=req, text='{"detail":"Playwright fetch failed: Page.goto: Download is starting"}'))
+    flaky = httpx.HTTPStatusError("bad gateway", request=req, response=httpx.Response(502, request=req, text="Timeout 15000ms exceeded"))
+    assert not _is_retryable(download) and scraper_client.is_download(download)
+    assert _is_retryable(flaky) and not scraper_client.is_download(flaky)
+    assert not scraper_client.is_download(RuntimeError("Download is starting"))
+
+
+async def test_fetch_raw_bytes_can_keep_what_a_page_downloads(monkeypatch):
+    _set_services(monkeypatch, primary=("http://p", "k"))
+    sent = []
+
+    async def fake_post_to(service_url, api_key, path, payload, timeout_s):
+        sent.append((path, payload["via"]))
+        return {"body": "", "body_base64": "JVBERi0=", "content_type": "application/pdf"}
+
+    monkeypatch.setattr(scraper_client, "_post_to", fake_post_to)
+    assert await scraper_client.fetch_raw_bytes("https://site/file", via="page") == b"%PDF-"
+    assert await scraper_client.fetch_raw_bytes("https://site/file") == b"%PDF-"
+    assert sent == [("/fetch-raw", "page"), ("/fetch-raw", "request")]
+
+
 async def test_a_dead_nurse_link_does_not_fail_the_roster(monkeypatch):
     from services import role_pages
 

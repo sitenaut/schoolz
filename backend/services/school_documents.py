@@ -21,8 +21,10 @@ labeled 2023-2024 while its current newsletter links a 2026-2027 version.
 
 import re
 import time
-from datetime import date
+from collections.abc import Sequence
+from datetime import date, datetime
 from urllib.parse import unquote, urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 from bs4 import BeautifulSoup
@@ -32,6 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import scraper_client
 from models import SmoreBlock, SmoreNewsletter
 from services.presence_documents import list_page_documents
+
+_TZ = ZoneInfo("America/New_York")  # school years run on Eastern dates
 
 _HANDBOOK_RE = re.compile(r"handbook", re.IGNORECASE)
 # St. Joan of Arc labels its handbook "Policies and Procedures" and names the
@@ -96,7 +100,7 @@ def _find_doc_anchors(html: str, base_url: str) -> list[dict]:
     results = []
     for a in soup.find_all("a", href=True):
         text = a.get_text(" ", strip=True)
-        href = a["href"].strip()
+        href = str(a["href"]).strip()
         # "#", javascript:, mailto: and tel: are not pages. "#" used to be sent
         # to the scraper as a URL (9 failed renders per scan once retries and
         # fallbacks multiplied it), which tripped the residential error-ratio alert.
@@ -154,7 +158,7 @@ def _find_doc_file_anchors(html: str, base_url: str) -> list[tuple[str, str]]:
     container = soup.find(id="fsPageContent") or soup.find(id="pageContentWrapper") or soup.find(id="content_main") or soup
     links = []
     for a in container.find_all("a", href=True):
-        href = a["href"]
+        href = str(a["href"])
         if _DOC_FILE_RE.search(href):
             if href.startswith("/"):
                 href = base_url.rstrip("/") + href
@@ -179,7 +183,7 @@ def _find_eschoolview_handbooks(html: str) -> list[dict]:
     results = []
     for a in BeautifulSoup(html, "lxml").find_all("a", href=True):
         text = a.get_text(" ", strip=True)
-        href = a["href"]
+        href = str(a["href"])
         if not _HANDBOOK_RE.search(text) or _NOT_A_SCHOOL_HANDBOOK_RE.search(text) or not _DOC_FILE_RE.search(href) or href in seen:
             continue
         seen.add(href)
@@ -192,8 +196,9 @@ _LETTER_DAY_RE = re.compile(r"letter[\s-]*day", re.IGNORECASE)
 
 def _find_letter_day_page(html: str, page_url: str) -> str | None:
     for a in BeautifulSoup(html, "lxml").find_all("a", href=True):
-        if _LETTER_DAY_RE.search(a.get_text(" ", strip=True)) and not _DOC_FILE_RE.search(a["href"]):
-            return urljoin(page_url, a["href"])
+        href = str(a["href"])
+        if _LETTER_DAY_RE.search(a.get_text(" ", strip=True)) and not _DOC_FILE_RE.search(href):
+            return urljoin(page_url, href)
     return None
 
 
@@ -204,11 +209,11 @@ def _find_letter_day_pdfs(html: str, page_url: str, today: date | None = None) -
     only its "...Letter Day Schedule" files are kept. The letters are drawn
     into the image, so the PDF is linked, not parsed. A month has no year of
     its own, so the academic year comes from the title or today's date."""
-    today = today or date.today()
+    today = today or datetime.now(_TZ).date()
     results, seen = [], set()
     for a in BeautifulSoup(html, "lxml").find_all("a", href=True):
         text = re.sub(r"\.pdf$", "", a.get_text(" ", strip=True), flags=re.I).strip()
-        href = urljoin(page_url, a["href"])
+        href = urljoin(page_url, str(a["href"]))
         if not _LETTER_DAY_RE.search(text) or not _DOC_FILE_RE.search(href) or href in seen:
             continue
         seen.add(href)
@@ -228,7 +233,7 @@ def _names_school(entry: dict, tokens: list[str]) -> bool:
 
 
 def keep_own_school_bell_schedules(
-    entries: list[dict], school_tokens: list[str], sibling_tokens: list[list[str]] = (), doc_type: str = "bell_schedule"
+    entries: list[dict], school_tokens: list[str], sibling_tokens: Sequence[list[str]] = (), doc_type: str = "bell_schedule"
 ) -> tuple[list[dict], bool]:
     """Sister schools on one shared site (Medford Lakes) each get their own
     bell-schedule PDF, and the nav lists all of them. When some of the
@@ -313,8 +318,9 @@ async def discover_from_website(school_website_url: str) -> list[dict]:
     # scheduler/errors.py), not a silent empty list that reads identically
     # to "loaded fine, no handbook link" - that ambiguity was the actual
     # bug a real user hit (a warning with no way to tell what was checked).
-    async def fetch(url, wait_for_selector=None):
+    async def render(url, wait_for_selector=None):
         return await scraper_client.fetch_html(url, wait_for_selector=wait_for_selector, block_assets=True)
+    fetch = render
     # A school's website_url can be its own page on a shared host (Runnemede:
     # /apps/pages/index.jsp?uREC_ID=...&type=d). Read that page, but resolve its
     # root-relative links against the origin.
@@ -334,12 +340,13 @@ async def discover_from_website(school_website_url: str) -> list[dict]:
     if plain_home is not None and plain_home.status_code == 200 and _PRESENCE_RE.search(plain_home.text):
         presence = True
 
-        async def fetch(url, wait_for_selector=None):
+        async def plain_get(url, wait_for_selector=None):
             async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (schoolz directory sync)"}) as client:
                 resp = await client.get(url)
                 resp.raise_for_status()
                 title = BeautifulSoup(resp.text, "lxml").title
                 return {"html": resp.text, "title": title.get_text(strip=True) if title else None}
+        fetch = plain_get
 
     home = await fetch(home_url, wait_for_selector="a")
 
@@ -367,7 +374,13 @@ async def discover_from_website(school_website_url: str) -> list[dict]:
 
         try:
             page = await fetch(url, wait_for_selector="a")
-        except Exception:
+        except Exception as exc:
+            # A link a browser downloads is the document itself, even where a
+            # bot check 403s the plain probe above (Lenape's "Student
+            # Handbook" page on lrhsd.org, which now serves the file).
+            if scraper_client.is_download(exc) and url not in seen_urls:
+                seen_urls.add(url)
+                results.append({"title": candidate["title"], "url": url, "academic_year": _extract_year(candidate["title"] + " " + url), "doc_type": doc_type})
             continue
 
         page_html = page["html"]
@@ -436,7 +449,7 @@ async def discover_district_letter_days(district_website_url: str, today: date |
     (Medford's "What Day is It?" Drive file; the file id changes when the sheet
     is replaced, so the link text is what's tracked). The doc has no year of
     its own, so it gets the academic year `today` falls in."""
-    today = today or date.today()
+    today = today or datetime.now(_TZ).date()
     start = today.year if today.month >= 7 else today.year - 1
     # Every elementary school of a district asks for the same page; render it once per window.
     cached = _DISTRICT_HOME_CACHE.get(district_website_url)

@@ -22,7 +22,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from crypto import EncryptedText
 from database import Base
@@ -1121,6 +1121,16 @@ class LunchMenuItem(Base):
     menu_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     description: Mapped[str] = mapped_column(String(500), nullable=False)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    @validates("description", "notes")
+    def _fit_column(self, _key: str, value: str | None) -> str | None:
+        """Nine scans write these, and one over-long day failed a whole run
+        (a lunch menu read out of Springfield Township's newsletter,
+        2026-11-30). A day past the column is cut, marked with an ellipsis,
+        rather than failing the scan."""
+        if value is not None and len(value) > 500:
+            return value[:499] + "…"
+        return value
 
 
 class StaffMember(Base):

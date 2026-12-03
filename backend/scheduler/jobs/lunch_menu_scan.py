@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
+import httpx
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,7 +68,8 @@ async def run(db: AsyncSession, params: dict) -> str | None:
         return "WARNING[no_menu_pdfs]: no menu PDFs found on the food-services page"
     new_menus = 0
     empty: list[str] = []
-    parsed_days: dict[str, list[dict]] = {}  # one PDF can serve several school types
+    dead: list[str] = []
+    parsed_days: dict[str, list[dict] | None] = {}  # one PDF can serve several school types; None = gone
     for entry in discovered:
         # A file named for one school (Swedesboro's Hill, Franklin's Janvier)
         # is that school's own menu, which outranks the district's.
@@ -85,8 +87,19 @@ async def run(db: AsyncSession, params: dict) -> str | None:
 
         parse_key = f"{entry['pdf_url']}|{entry['meal_type']}"
         if parse_key not in parsed_days:
-            parsed_days[parse_key] = await parse_menu_pdf(entry["pdf_url"], entry["period_label"], entry["meal_type"])
+            try:
+                parsed_days[parse_key] = await parse_menu_pdf(entry["pdf_url"], entry["period_label"], entry["meal_type"])
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code not in (404, 410):
+                    raise
+                # One dead link on the page (Willingboro's "Elementary
+                # Breakfast", December 2026) failed the whole scan, so none
+                # of the district's other menus were read either.
+                parsed_days[parse_key] = None
         days = parsed_days[parse_key]
+        if days is None:
+            dead.append(f"{entry['school_type']} {entry['meal_type']} {entry['period_label']}")
+            continue
         if not days:
             record_parse_issue("lunch_menu.scan", "menu_parse_empty", url=entry["pdf_url"][:200], school_type=entry["school_type"])
             empty.append(f"{entry['school_type']} {entry['meal_type']} {entry['period_label']}")
@@ -120,6 +133,8 @@ async def run(db: AsyncSession, params: dict) -> str | None:
         new_menus += 1
 
     summary = f"found {len(discovered)} menu(s), {new_menus} newly parsed"
+    if dead:
+        summary += f"; the page links files that aren't there: {', '.join(dead)}"
     today = _today()
     # July/August have no school lunch to publish, so no warning then.
     if today.month not in (7, 8) and not await _has_current_month_lunch(db, district.id, today):
@@ -129,4 +144,6 @@ async def run(db: AsyncSession, params: dict) -> str | None:
     if empty:
         # An empty parse used to be skipped silently, so a month that never got stored still read as success.
         return f"WARNING[menu_parse_empty]: {summary}; nothing parsed from: {', '.join(empty)}"
+    if dead:
+        return f"WARNING[menu_link_dead]: {summary}"
     return summary
