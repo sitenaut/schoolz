@@ -2,6 +2,8 @@
 
 Everything schoolz shows is sourced from somewhere real — a school's own website, a Smore newsletter, the district's calendar feed or transportation pages — never invented. This document is the honest inventory of where that sourcing is solid, where we had to build a workaround to get usable data out of an inconsistent source, and where a real gap still exists because the information simply isn't published anywhere we could find. It's written for whoever picks this project up next, and it's the technical backbone behind `docs/DISTRICT_COMMUNICATION_REPORT.md`, which makes the same case to the district in plainer terms.
 
+Open items (a source no scraper can read yet, an id someone has to look up, a link or feed to check again on a date) are tracked as `data-gap` issues in the private ops repo, not here. This file keeps what each district publishes and what it doesn't.
+
 Numbers below are a snapshot as of 2026-09-09 against 28 tracked schools (12 elementary, 3 middle, 2 high, 1 alternative, 10 private preschool/early-childhood providers) in one district (Cherry Hill Public Schools, NJ). "Coverage" means schoolz successfully found and parsed the thing; it does not mean the underlying school necessarily has the thing at all — several gaps below are gaps in what schools *publish*, not gaps in what schoolz looked for.
 
 ## Coverage snapshot

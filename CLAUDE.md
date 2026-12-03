@@ -117,7 +117,7 @@ Skills (`.claude/skills/<name>/SKILL.md`):
   - Half-day/closure wording lives in three places that must agree: `school_today.py`, `school_status.py`, `frontend/src/lib/districtItems.ts`.
 - **`data-sources`** — per-source quirks for every scan (Smore, menu vendors, rosters, calendars, documents, weather).
   - Zero results is usually a silent source change, not "nothing new". Read the source's entry before debugging.
-- **`onboard-district`** — agent-based crawl workflow (`.claude/agents/district-crawler.md`) and seed import mechanics. Read `docs/ONBOARDING_CRAWL_GUIDE.md` first, then only the matching `docs/platforms/` file; record gaps in `docs/DATA_GAPS.md`.
+- **`onboard-district`** — agent-based crawl workflow (`.claude/agents/district-crawler.md`) and seed import mechanics. Read `docs/ONBOARDING_CRAWL_GUIDE.md` first, then only the matching `docs/platforms/` file. What a district doesn't publish goes in `docs/DATA_GAPS.md`; anything to act on or check again, from onboarding or a broken scan, is a `data-gap` issue in the private `sitenaut/schoolz-ops` (the skill's "Where a gap goes").
 - **`chatbot`** — tools per tier, prompt caching, the four Anthropic keys, providers.
   - A prompt prefix under the model's cache minimum (512 tokens on Haiku 5.5 and Sonnet 5.5) silently stops caching.
   - Anonymous and signed-in providers are switched separately on purpose (signed-in chats carry children's data).
