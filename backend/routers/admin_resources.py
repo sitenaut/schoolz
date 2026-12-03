@@ -11,7 +11,8 @@ session: a view-only role or an API key sees only that one is on file.
 from __future__ import annotations
 
 from contextvars import ContextVar
-from datetime import date, datetime
+from datetime import UTC, date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import get_current_user, get_effective_permissions, is_api_key_request, require_permission
 from database import get_db
 from models import (
+    FederalRecipient,
     ProviderMembership,
     ResourceChangeLog,
     ResourceChangeRequest,
@@ -29,7 +31,7 @@ from models import (
     ResourceService,
     User,
 )
-from resources import portal, portal_mail
+from resources import federal, portal, portal_mail
 from resources.ownership import HIDDEN
 from resources.portal import Submission
 from routers.provider_portal import (
@@ -124,6 +126,8 @@ class ReviewOut(RequestOut):
 class CountOut(BaseModel):
     onboarding: int
     changes: int
+    # Possible missing providers still to look at (resources/federal.py).
+    suggestions: int = 0
 
 
 class AssistedIn(BaseModel):
@@ -327,7 +331,10 @@ async def pending_count(_: User = Depends(_view), db: AsyncSession = Depends(get
     changes = await db.scalar(
         select(func.count()).select_from(ResourceChangeRequest).where(ResourceChangeRequest.status == "pending")
     )
-    return CountOut(onboarding=onboarding or 0, changes=changes or 0)
+    suggestions = await db.scalar(
+        select(func.count(func.distinct(FederalRecipient.recipient_key))).where(*_suggested("organization"), FederalRecipient.review_status == "open")
+    )
+    return CountOut(onboarding=onboarding or 0, changes=changes or 0, suggestions=suggestions or 0)
 
 
 @router.post("/onboarding", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)
@@ -628,6 +635,8 @@ async def add_member(service_id: str, body: MemberIn, admin: User = Depends(_man
     if existing:
         raise HTTPException(status.HTTP_409_CONFLICT, "They already manage this listing")
     row = await db.get(ResourceService, service_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Listing not found")
     m = ProviderMembership(user_id=user.id, service_id=service_id, organization_id=row.organization_id, role=body.role)
     db.add(m)
     await db.flush()
@@ -858,3 +867,115 @@ async def delete_listing(service_id: str, admin: User = Depends(_manage), db: As
     await db.flush()
     await db.delete(row)
     await db.commit()
+
+
+# ---- possible missing providers (resources/federal.py) -----------------------------------
+
+
+class ProgramRefOut(BaseModel):
+    aln: str
+    title: str
+
+
+class MissingProviderOut(BaseModel):
+    key: str
+    name: str
+    # "organization" | "government"
+    kind: str
+    street: str | None
+    city: str | None
+    postal_code: str | None
+    county: str | None
+    programs: list[ProgramRefOut]
+    # Dollars over the job's window, all programs together.
+    amount: float
+    # "prime" (straight from the federal agency), "sub" (passed on by a
+    # prime, usually the state) or "both".
+    prime_or_sub: str
+    # The primes that passed the money on.
+    via: list[str]
+    period_end: date | None
+    first_seen_at: datetime
+    review_status: str
+    reviewed_at: datetime | None
+
+
+class MissingProviderReviewIn(BaseModel):
+    review_status: Literal["open", "dismissed", "listed"]
+
+
+def _suggested(kind: str) -> list:
+    """Recipients Localz has no organization for. State agencies (the prime
+    of nearly every formula grant) are never suggested."""
+    where = [FederalRecipient.organization_id.is_(None), FederalRecipient.kind != "state"]
+    if kind != "all":
+        where.append(FederalRecipient.kind == kind)
+    return where
+
+
+def _missing_providers(rows: list[FederalRecipient]) -> list[MissingProviderOut]:
+    groups: dict[str, list[FederalRecipient]] = {}
+    for row in rows:
+        groups.setdefault(row.recipient_key, []).append(row)
+    out = []
+    for key, group in groups.items():
+        latest = max(group, key=lambda r: r.last_seen_at)
+        address = latest.address or {}
+        kinds = {r.prime_or_sub for r in group}
+        ends = [r.period_end for r in group if r.period_end]
+        out.append(
+            MissingProviderOut(
+                key=key,
+                name=latest.name,
+                kind=latest.kind,
+                street=address.get("street"),
+                city=address.get("city"),
+                postal_code=address.get("postal_code"),
+                county=latest.county,
+                programs=[
+                    ProgramRefOut(aln=r.aln, title=federal.FAMILY_ALNS.get(r.aln, r.aln)) for r in sorted(group, key=lambda r: r.aln)
+                ],
+                amount=float(sum((r.amount or 0) for r in group)),
+                prime_or_sub="both" if "both" in kinds or len(kinds) > 1 else next(iter(kinds)),
+                via=sorted({v for r in group for v in (r.raw or {}).get("via", [])}),
+                period_end=max(ends) if ends else None,
+                first_seen_at=min(r.first_seen_at for r in group),
+                review_status=latest.review_status,
+                reviewed_at=latest.reviewed_at,
+            )
+        )
+    return sorted(out, key=lambda s: (-s.amount, s.name))
+
+
+@router.get("/federal-recipients", response_model=list[MissingProviderOut])
+async def possible_missing_providers(
+    state: str = Query(default="open", pattern=r"^(open|dismissed|listed|all)$"),
+    kind: str = Query(default="organization", pattern=r"^(organization|government|all)$"),
+    _: User = Depends(_view),
+    db: AsyncSession = Depends(get_db),
+):
+    """NJ organizations paid to run a family program (USAspending) that
+    Localz has no organization for, the most money first. Never published
+    from here: a reviewer lists one through the normal onboarding, or
+    dismisses it."""
+    query = select(FederalRecipient).where(*_suggested(kind))
+    if state != "all":
+        query = query.where(FederalRecipient.review_status == state)
+    rows = list((await db.execute(query)).scalars().all())
+    return _missing_providers(rows)[:300]
+
+
+@router.patch("/federal-recipients/{key}", response_model=MissingProviderOut)
+async def review_suggestion(key: str, body: MissingProviderReviewIn, admin: User = Depends(_manage), db: AsyncSession = Depends(get_db)):
+    """Dismiss a suggestion, mark it listed, or put it back. Applies to every
+    program row of the recipient, and to rows a later run adds."""
+    rows = list((await db.execute(select(FederalRecipient).where(FederalRecipient.recipient_key == key))).scalars().all())
+    if not rows:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such recipient")
+    decided = body.review_status != "open"
+    for row in rows:
+        row.review_status = body.review_status
+        row.reviewed_by_user_id = admin.id if decided else None
+        row.reviewed_at = datetime.now(UTC) if decided else None
+    await db.commit()
+    return _missing_providers(rows)[0]

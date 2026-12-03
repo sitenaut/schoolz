@@ -117,6 +117,14 @@ POST /admin/resources/changes/{change_id}/reject
   path change_id: string
   body: NoteIn
   -> 200: ChangeOut
+GET /admin/resources/federal-recipients
+  query kind?: string
+  query state?: string
+  -> 200: list[MissingProviderOut]
+PATCH /admin/resources/federal-recipients/{key}
+  path key: string
+  body: MissingProviderReviewIn
+  -> 200: MissingProviderOut
 GET /admin/resources/listings
   query q?: string | null
   query state?: string
@@ -1125,7 +1133,7 @@ ConsentOut { current: boolean, granted_at: string(date-time), policy_version: in
 ContactMessageCreate { email?: string | null, message: string, name?: string | null, website?: string | null }
 ContactMessageOut { capture_diagnostic_id?: string | null, created_at: string(date-time), email: string | null, id: string, message: string, name: string | null, read_at: string(date-time) | null, user_id: string | null }
 Cost { amount?: string | null, kind?: enum(free,sliding,fee) | null }
-CountOut { changes: integer, onboarding: integer }
+CountOut { changes: integer, onboarding: integer, suggestions?: integer }
 CoursePreferenceIn { custom_color?: string | null, custom_name?: string | null }
 CoursePreferenceOut { course_key: string, custom_color: string | null, custom_name: string | null }
 CourseProgressOut { completion_pct: integer | null, course_key: string, course_name: string, done: integer, due_soon: integer, grade_percent: number | null, low_grade_entries: list[LowGradeOut], marking_period: string | null, missing: integer, teacher_emails: list[string], teacher_name: string | null, total: integer }
@@ -1218,6 +1226,8 @@ MatchIn { name: string }
 MemberIn { email: string, role?: string }
 MemberOut { created_at: string(date-time), email: string | null, id: string, role: string, verified_at: string(date-time) | null }
 MergeIn { checklist: dict[boolean], note?: string | null, target_service_id: string }
+MissingProviderOut { amount: number, city: string | null, county: string | null, first_seen_at: string(date-time), key: string, kind: string, name: string, period_end: string(date) | null, postal_code: string | null, prime_or_sub: string, programs: list[ProgramRefOut], review_status: string, reviewed_at: string(date-time) | null, street: string | null, via: list[string] }
+MissingProviderReviewIn { review_status: enum(open,dismissed,listed) }
 ModelPrice { cache_read?: number | null, input: number, output: number }
 MonthlyRule { close: string, day: enum(mon,tue,wed,thu,fri,sat,sun), open: string, weeks: list[enum(1,2,3,4,5,-1)] }
 MyListingOut { address: string | null, address_kind: string | null, alert: string | null, city: string | null, closure: ClosureOut | null, cost_kind: string | null, delivery: string | null, description: string | null, eligibility_text: string | null, email: string | null, fees: string | null, hours: object | null, hours_text: string | null, id: string, languages: list[string], last_assured_on: string(date) | null, location_name: string | null, name: string, organization_name: string | null, pending_changes: list[PendingChangeOut], phone: string | null, postal_code: string | null, required_documents: list[string], role: string, service_areas: list[string], signup: object | null, status: string, types: list[string], verified: boolean, verify_by_email: string | null, ways_to_help: object | null, website: string | null, week_hours: object | null }
@@ -1239,6 +1249,7 @@ PlaceOut { label: string, latitude: number, longitude: number }
 ProblemReportIn { diagnostic_id?: string | null, note?: string | null }
 ProblemReportOut { reference: string | null }
 ProgramPlace { address?: string | null, city?: string | null, place_name?: string | null, postal_code?: string | null }
+ProgramRefOut { aln: string, title: string }
 ProgressOut { done: integer, due: integer, missing: integer, percent: integer | null, total: integer }
 ProviderStatus { configured: boolean, name: string }
 ProviderTypeOut { category: string, confidential_hint: boolean, key: string, label: string, normally_free: boolean }
