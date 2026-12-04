@@ -30,36 +30,16 @@ def _fake_reads(monkeypatch, *reads: list[str]) -> list[dict]:
     return calls
 
 
-async def test_a_read_that_missed_pages_is_read_again_slower(monkeypatch):
-    # Highland Regional, 2026-11-05: the droplet read 2 of the directory's 6 pages.
-    calls = _fake_reads(
-        monkeypatch,
-        [_page(1, 2, 5, range(1, 3))],
-        [_page(1, 2, 5, range(1, 3)), _page(3, 4, 5, range(3, 5)), _page(5, 5, 5, range(5, 6))],
-    )
-    people = await staff_roster._read_constituent_directory("https://hs.example.org/staff-directory", ["Highland"])
-    assert sorted(p["constituent_id"] for p in people) == ["1", "2", "3", "4", "5"]
-    assert not any(p.get("directory_short") for p in people)
-    assert [(c["max_pages"], c["wait_after_click_ms"]) for c in calls] == [(25, 1200), (25, staff_roster._SLOW_CLICK_MS)]
-    # Never with playwright-stealth, on any scraper: it cut these directories short.
-    assert all(c["stealth"] is False for c in calls)
-
-
-async def test_a_read_still_short_the_second_time_is_marked_short(monkeypatch):
-    short = [_page(1, 2, 5, range(1, 3))]
-    _fake_reads(monkeypatch, short, short)
+async def test_only_the_first_page_is_read_and_a_longer_directory_is_marked_short(monkeypatch):
+    # Finalsite's robots.txt asks crawlers to skip ?const_page=, the pages the
+    # next-page click loads, and since 2026-12-02 its sites challenge them.
+    calls = _fake_reads(monkeypatch, [_page(1, 2, 5, range(1, 3))])
     people = await staff_roster._read_constituent_directory("https://hs.example.org/staff-directory", ["Highland"])
     assert [p["directory_short"] for p in people] == [(2, 5), (2, 5)]
-
-
-async def test_a_directory_longer_than_the_page_limit_is_marked_short_and_not_read_again(monkeypatch):
-    # The scraper clicks through at most 25 pages; reading again can't get more.
-    limit = staff_roster._MAX_PAGES
-    pages = [_page(1, 10, 300, range(n * 10 + 1, n * 10 + 11)) for n in range(limit)]
-    calls = _fake_reads(monkeypatch, pages)
-    people = await staff_roster._read_constituent_directory("https://hs.example.org/staff-directory", ["Eastern"])
-    assert len(calls) == 1 and calls[0]["max_pages"] == limit
-    assert {p["directory_short"] for p in people} == {(250, 300)}
+    # One read, of one page, and never read again: a slower read can't add a page it may not ask for.
+    assert [c["max_pages"] for c in calls] == [1]
+    # Never with playwright-stealth, on any scraper: it cut these directories short.
+    assert all(c["stealth"] is False for c in calls)
 
 
 async def test_a_full_read_or_a_page_with_no_label_is_read_once(monkeypatch):
@@ -78,7 +58,7 @@ async def test_placeholder_cards_still_count_toward_a_full_read(monkeypatch):
     assert not any(p.get("directory_short") for p in people)
 
 
-async def test_a_short_roster_warns_and_keeps_everyone_on_file(monkeypatch):
+async def test_a_part_read_roster_says_so_and_keeps_everyone_on_file(monkeypatch):
     def person(cid: str, short: tuple[int, int] | None = None) -> dict:
         entry = {"constituent_id": cid, "full_name": f"Person {cid}", "title": "Teacher", "department": None, "email": f"p{cid}@example.org", "phone": None}
         if short:
@@ -109,7 +89,7 @@ async def test_a_short_roster_warns_and_keeps_everyone_on_file(monkeypatch):
         await db.flush()
         result = await staff_roster_scan.run(db, {"school_id": school.id})
         await db.flush()
-        assert result.startswith("WARNING[roster_incomplete]: read 1 of the 3 people")
+        assert result.startswith("roster (first page only): read 1 of the 3 people")
         ids = set((await db.execute(select(StaffMember.source_constituent_id).where(StaffMember.school_id == school.id))).scalars().all())
         assert ids == {"1", "2", "3"}
 
@@ -271,7 +251,7 @@ async def test_a_district_list_whose_schools_share_the_district_name_is_searched
         + _located(4, "South River Elementary School, South River Primary School")
         + _located(5, "South River Primary School")  # a loose keyword hit
     )
-    calls = _fake_reads(monkeypatch, [district], [district], [searched])
+    calls = _fake_reads(monkeypatch, [district], [searched])
 
     async def no_redirect(*args, **kwargs):
         raise staff_roster.httpx.ConnectError("offline")

@@ -239,10 +239,12 @@ async def run(db: AsyncSession, params: dict) -> str | None:
     note = f" ({contacts_added} from the contact page)" if contacts_added else ""
     short = next((e["directory_short"] for e in roster if e.get("directory_short")), None)
     if short:
-        # Nothing it missed was deleted (only a read that got every card
-        # deletes), but part of a roster mustn't pass for all of it.
+        # Only a directory's first page is read (staff_roster._MAX_PAGES), so a
+        # longer one is part read by design: not a warning, which would turn every
+        # big school's run amber, but said, so part of a roster doesn't pass for
+        # all of it. Nothing it missed was deleted (only a full read deletes).
         return (
-            f"WARNING[roster_incomplete]: read {short[0]} of the {short[1]} people the directory lists, "
-            f"even on a second read; {created} new, {updated} updated, {len(roster)} total{note}"
+            f"roster (first page only): read {short[0]} of the {short[1]} people the directory lists; "
+            f"{created} new, {updated} updated, {len(roster)} total{note}"
         )
     return f"roster: {created} new, {updated} updated, {len(roster)} total{note}"
