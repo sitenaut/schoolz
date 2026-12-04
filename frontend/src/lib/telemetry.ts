@@ -1,5 +1,5 @@
 import {
-  createReactRouterV6Options,
+  createReactRouterV7Options,
   FaroRoutes as FaroRoutesImpl,
   getWebInstrumentations,
   initializeFaro,
@@ -147,7 +147,12 @@ export function initTelemetry(): void {
     },
     sessionTracking: { samplingRate: 1 },
     instrumentations: [
-      ...getWebInstrumentations({ captureConsole: true }),
+      // Faro 2's defaults add navigation tracking and rage-click ("frustration")
+      // detection. Off, so RUM collects what it did on 1.19 until someone
+      // decides those are worth having (and checks what they record).
+      ...getWebInstrumentations({ captureConsole: true, trackNavigation: false }).filter(
+        (i) => i.name !== "@grafana/faro-web-sdk:instrumentation-frustration",
+      ),
       new TracingInstrumentation({
         instrumentationOptions: {
           // API only - never Supabase, never any third-party host.
@@ -155,7 +160,7 @@ export function initTelemetry(): void {
         },
       }),
       new ReactIntegration({
-        router: createReactRouterV6Options({
+        router: createReactRouterV7Options({
           createRoutesFromChildren,
           matchRoutes,
           Routes,
@@ -183,7 +188,7 @@ export function getFaro(): Faro | null {
 }
 
 // FaroRoutes renders faro's *internal* Routes reference, which is only
-// assigned when initializeFaro runs createReactRouterV6Options. With RUM
+// assigned when initializeFaro runs createReactRouterV7Options. With RUM
 // off (no VITE_FARO_URL - every local build) that reference is undefined
 // and React throws #130 on every route, blanking the whole app. Prod never
 // saw it because RUM is on there. Fall back to the plain router Routes -
