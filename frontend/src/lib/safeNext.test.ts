@@ -19,6 +19,13 @@ describe("safeNext", () => {
     expect(safeNext("/\\evil.com")).toBe("/");
   });
 
+  it("blocks a backslash or control character anywhere, which browsers turn into a slash or drop", () => {
+    expect(safeNext("/\t/evil.com")).toBe("/");
+    expect(safeNext("/\n/evil.com")).toBe("/");
+    expect(safeNext("/a\\..\\\\evil.com")).toBe("/");
+    expect(safeNext("/calendar?x=%09")).toBe("/calendar?x=%09");
+  });
+
   it("blocks non-slash relative or absolute schemes", () => {
     expect(safeNext("https://evil.com")).toBe("/");
     expect(safeNext("javascript:alert(1)")).toBe("/");
