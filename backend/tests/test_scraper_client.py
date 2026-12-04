@@ -261,6 +261,32 @@ async def test_fetch_raw_bytes_says_what_each_scraper_answered(monkeypatch):
         await scraper_client.fetch_raw_bytes("https://school.example/staff.pdf")
 
 
+async def test_fetch_raw_bytes_raises_refused_only_when_every_scraper_was_refused(monkeypatch):
+    """A 403 or 429 from the source on every scraper is a bot wall
+    (ScraperRefused, recorded as source_blocked)."""
+    _set_services(monkeypatch, fallback=("https://droplet", "dkey"), residential=("https://pi", "rkey"))
+    _recorded_calls(monkeypatch)
+    _mock_http(monkeypatch, lambda request: httpx.Response(
+        200, json={"status": 429 if request.url.host == "pi" else 403, "body_base64": "PGh0bWw+"}))
+    with pytest.raises(scraper_client.ScraperRefused, match="primary: HTTP 403; droplet: HTTP 403; pi: HTTP 429"):
+        await scraper_client.fetch_raw_bytes("https://school.example/staff-directory")
+
+
+async def test_fetch_raw_bytes_is_not_refused_when_one_scraper_failed_otherwise(monkeypatch):
+    _set_services(monkeypatch, fallback=("https://droplet", "dkey"), residential=("https://pi", "rkey"))
+    _recorded_calls(monkeypatch)
+
+    def mixed(request):
+        if request.url.host == "droplet":
+            return httpx.Response(200, json={"body": "text only"})
+        return httpx.Response(200, json={"status": 403, "body_base64": "PGh0bWw+"})
+
+    _mock_http(monkeypatch, mixed)
+    with pytest.raises(RuntimeError) as caught:
+        await scraper_client.fetch_raw_bytes("https://school.example/staff-directory")
+    assert not isinstance(caught.value, scraper_client.ScraperRefused)
+
+
 @pytest.mark.anyio
 async def test_fetch_html_sends_stealth(monkeypatch):
     """No stealth choice unless the caller makes one (prerender does)."""
