@@ -261,6 +261,13 @@ def _prepare_image(data: bytes) -> tuple[bytes, str] | None:
 # doesn't read as a format problem; (2) route the fetch through the
 # scraper's fetch_raw (real browser fingerprint) the way other
 # bot-blocked downloads already do, rather than a bare httpx.get() here.
+# A flyer read is asked to transcribe every word, and a dense one (a
+# Givebacks fundraiser page, 2026-12-02) ran past 1024 output tokens and was
+# cut off mid-text (schoolz-ops#7). Only tokens produced are billed, so a
+# higher cap costs more only on the flyers that need it.
+_TRANSCRIBE_MAX_TOKENS = 4096
+
+
 async def _vision_extract(client: AsyncAnthropic, image_url: str, image_bytes: bytes | None = None, job_kind: str = "smore.scan") -> str | None:
     """`image_bytes`, when given, skips the httpx fetch entirely and is
     used as-is - for a caller that already has the bytes in hand (a
@@ -286,7 +293,7 @@ async def _vision_extract(client: AsyncAnthropic, image_url: str, image_bytes: b
         _llm_started = time.perf_counter()
         response = await client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=_TRANSCRIBE_MAX_TOKENS,
             **haiku.CALL_KWARGS,
             messages=[
                 {
@@ -328,7 +335,7 @@ async def _document_extract(client: AsyncAnthropic, pdf_url: str, job_kind: str 
         _llm_started = time.perf_counter()
         response = await client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=_TRANSCRIBE_MAX_TOKENS,
             **haiku.CALL_KWARGS,
             messages=[
                 {
