@@ -753,6 +753,7 @@ async def fetch_directory_document(url: str, school_names: list[str | None] | No
         # A page's own JSON feed answers a plain GET; anything else falls
         # through to the scraper, which a bot-walled site needs.
         page = None
+        challenged = False
         try:
             async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
                 resp = await client.get(url, headers={"User-Agent": "schoolz-staff-roster/1.0"})
@@ -760,6 +761,7 @@ async def fetch_directory_document(url: str, school_names: list[str | None] | No
                 return parse_json_directory(resp.json())
             if resp.status_code == 200:
                 page = resp.text
+            challenged = resp.status_code == 403 and resp.headers.get("cf-mitigated", "").lower() == "challenge"
         except (httpx.HTTPError, ValueError):
             pass
         # A district-wide Finalsite directory a school's own site never
@@ -769,6 +771,21 @@ async def fetch_directory_document(url: str, school_names: list[str | None] | No
         # (2026-11-06) fell through to the PDF reader, which crashed on the page.
         if page and "fsConstituentItem" in page:
             return await _read_constituent_directory(url, school_names or [], first_page=page)
+        if challenged:
+            # Finalsite's Cloudflare challenge (from 2026-12-02) refuses every
+            # non-browser read, the scrapers' /fetch-raw included, but a
+            # scraper's browser still loads the page. Only its first page of
+            # cards so far: the next-page reads are refused, so the read is
+            # marked short and nothing it missed is deleted. A challenged
+            # address that isn't a directory goes on to the raw fetch.
+            try:
+                people = await _read_constituent_directory(url, school_names or [])
+            except httpx.HTTPStatusError as exc:
+                if not scraper_client.is_download(exc):
+                    raise
+                people = []
+            if people:
+                return people
     data = await scraper_client.fetch_raw_bytes(url)
     if urlparse(url).path.lower().endswith(".xlsx"):
         return parse_xlsx_directory(data)

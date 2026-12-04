@@ -197,6 +197,61 @@ async def test_a_page_the_plain_get_missed_is_read_from_the_raw_fetch_and_never_
     assert [c["url"] for c in calls] == [url]
 
 
+def _answer_403(monkeypatch, *, challenge: bool) -> None:
+    headers = {"cf-mitigated": "challenge"} if challenge else {}
+
+    async def fake_get(self, url, **kwargs):
+        return staff_roster.httpx.Response(403, headers=headers, text="<title>Just a moment...</title>",
+                                           request=staff_roster.httpx.Request("GET", url))
+
+    monkeypatch.setattr(staff_roster.httpx.AsyncClient, "get", fake_get)
+
+
+async def test_a_challenged_directory_page_is_read_in_a_scrapers_browser(monkeypatch):
+    # Finalsite's Cloudflare challenge, 2026-12-02: the plain GET and every
+    # scraper's /fetch-raw got 403 (Perth Amboy's district directory, 11
+    # schools), while a scraper's browser still loaded the page.
+    _answer_403(monkeypatch, challenge=True)
+    raw = _no_raw_fetch(monkeypatch)
+    options = '<select name="const_search_location"><option value="54">Elm School</option></select>'
+    calls = _fake_reads(monkeypatch, [_page(1, 2, 900, range(1, 3), options)], [_page(1, 3, 3, range(101, 104))])
+    url = "https://www.example.org/about/staff-directory"
+    people = await staff_roster.fetch_directory_document(url, ["Elm", "Elm School"])
+    assert raw == []
+    assert [c["url"] for c in calls] == [url, f"{url}?const_search_location=54"]
+    assert sorted(p["constituent_id"] for p in people) == ["101", "102", "103"]
+
+
+async def test_a_challenged_address_that_is_no_directory_goes_on_to_the_raw_fetch(monkeypatch):
+    _answer_403(monkeypatch, challenge=True)
+    _fake_reads(monkeypatch, ["<html><p>Not a directory.</p></html>"])
+
+    async def refused(url, **kwargs):
+        raise staff_roster.scraper_client.ScraperRefused(f"no scraper returned the file for {url}")
+
+    monkeypatch.setattr(staff_roster.scraper_client, "fetch_raw_bytes", refused)
+    with pytest.raises(staff_roster.scraper_client.ScraperRefused):
+        await staff_roster.fetch_directory_document("https://www.example.org/staff", ["Elm"])
+
+
+async def test_a_plain_403_without_a_challenge_keeps_the_raw_fetch_first(monkeypatch):
+    _answer_403(monkeypatch, challenge=False)
+    order = []
+
+    async def fake_raw(url, **kwargs):
+        order.append("raw")
+        return _page(1, 2, 2, range(1, 3)).encode()
+
+    async def fake_fetch_paginated(url, next_page_selector, **kw):
+        order.append("browser")
+        return [_page(1, 2, 2, range(1, 3))]
+
+    monkeypatch.setattr(staff_roster.scraper_client, "fetch_raw_bytes", fake_raw)
+    monkeypatch.setattr(staff_roster.scraper_client, "fetch_paginated", fake_fetch_paginated)
+    assert len(await staff_roster.fetch_directory_document("https://www.example.org/staff", ["Elm"])) == 2
+    assert order[0] == "raw"
+
+
 def _located(i: int, location: str) -> str:
     return (
         f'<div class="fsConstituentItem" data-constituent-id="{i}"><h3 class="fsFullName">Person {i}</h3>'
