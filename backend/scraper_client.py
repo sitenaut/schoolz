@@ -364,11 +364,15 @@ async def fetch_raw_bytes(url: str, timeout_ms: int = 45_000, via: str = "reques
     /fs/resource-manager/view/ files behind Cloudflare). An answer counts
     only with exact bytes (`body_base64`, which a page that downloads
     nothing never has) and, where the scraper reports one, status 200;
-    otherwise the next scraper is asked."""
+    otherwise the next scraper is asked. When the source refused every
+    scraper (403/429) it raises ScraperRefused, so the run is recorded as
+    blocked rather than "unknown" (Finalsite's Cloudflare challenge from
+    2026-12-02 refused all three)."""
     services = _services()
     if not services:
         raise ScraperNotConfigured("SCRAPER_URL / SCRAPER_API_KEY are not configured")
     seen: list[str] = []
+    refusals = 0
     async with _get_semaphore():
         for service_url, api_key in services:
             host = httpx.URL(service_url).host
@@ -385,12 +389,16 @@ async def fetch_raw_bytes(url: str, timeout_ms: int = 45_000, via: str = "reques
             status = result.get("status")
             if status is not None and int(status) != 200:
                 seen.append(f"{host}: HTTP {status}")
+                refusals += int(status) in (403, 429)
                 continue
             if not result.get("body_base64"):
                 seen.append(f"{host}: no binary body")
                 continue
             return base64.b64decode(result["body_base64"])
-    raise RuntimeError(f"no scraper returned the file for {url}: {'; '.join(seen)}")
+    message = f"no scraper returned the file for {url}: {'; '.join(seen)}"
+    if refusals == len(services):
+        raise ScraperRefused(message)
+    raise RuntimeError(message)
 
 
 async def get_bytes(url: str, *, headers: dict | None = None, timeout_s: float = 30.0) -> tuple[str, bytes]:

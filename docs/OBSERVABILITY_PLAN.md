@@ -402,6 +402,7 @@ Stages: `fetch`, `parse`, `extract`, `persist`. Codes:
 | fetch | `site_did_not_load` | scraper answered 502 (its wrapper for "target site failed/timed out") |
 | fetch | `scraper_unavailable` | connect error / 503 / 504 from the scraper |
 | fetch | `source_http_error` | direct fetch (PDF, ICS) got 4xx/5xx |
+| fetch | `source_blocked` | the source refused every scraper (`ScraperRefused`: a bot wall's 403/429, or no scraper got past its challenge page). Re-running doesn't help |
 | parse | `selector_missing` | expected DOM anchor absent (e.g. `.fsLocationAddress`, `.block-wrapper`). The site layout probably changed |
 | parse | `no_matches` | page loaded, parser found zero rows/links/dates |
 | parse | `unexpected_format` | a value found but unparseable (date, table header, PDF row) |

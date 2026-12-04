@@ -64,6 +64,8 @@ def classify_exception(exc: BaseException) -> tuple[str, str]:
     """Returns (code, stage). Walks __cause__/__context__ since scraper_client
     and httpx re-raise, so the ScanError or classifiable exception isn't
     always the outermost one."""
+    import scraper_client
+
     seen: set[int] = set()
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
@@ -71,6 +73,11 @@ def classify_exception(exc: BaseException) -> tuple[str, str]:
 
         if isinstance(current, ScanError):
             return current.code, current.stage
+
+        # The source refused every scraper (a bot wall): re-running won't
+        # help until the site lets us through, unlike site_did_not_load.
+        if isinstance(current, scraper_client.ScraperRefused):
+            return "source_blocked", "fetch"
 
         if isinstance(current, httpx.HTTPStatusError):
             status = current.response.status_code

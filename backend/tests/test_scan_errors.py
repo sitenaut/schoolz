@@ -4,7 +4,6 @@ import pytest
 import sqlalchemy.exc
 
 import scraper_client
-
 from scheduler.errors import ScanError, classify_exception, parse_warning
 
 
@@ -45,6 +44,25 @@ def test_classify_a_vendors_own_503_as_source_unavailable_not_scraper():
 
 def test_classify_other_http_status_is_source_http_error():
     assert classify_exception(_http_status_error(404)) == ("source_http_error", "fetch")
+
+
+def test_classify_a_refusal_from_every_scraper_as_source_blocked():
+    """Finalsite's Cloudflare challenge (2026-12-02) refused all three
+    scrapers; the roster runs said "unknown", which hid that re-running
+    couldn't help. The refusal is often wrapped by the caller."""
+    refused = scraper_client.ScraperRefused("no scraper returned the file for https://site.example/staff")
+    assert classify_exception(refused) == ("source_blocked", "fetch")
+    try:
+        try:
+            raise refused
+        except scraper_client.ScraperRefused as inner:
+            raise RuntimeError("roster read failed") from inner
+    except RuntimeError as outer:
+        assert classify_exception(outer) == ("source_blocked", "fetch")
+
+
+def test_a_plain_runtime_error_stays_unknown():
+    assert classify_exception(RuntimeError("no scraper returned the file for https://site.example/x")) == ("unknown", "unknown")
 
 
 def test_classify_timeout():
