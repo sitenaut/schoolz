@@ -251,7 +251,7 @@ async def test_a_district_list_whose_schools_share_the_district_name_is_searched
         + _located(4, "South River Elementary School, South River Primary School")
         + _located(5, "South River Primary School")  # a loose keyword hit
     )
-    calls = _fake_reads(monkeypatch, [district], [district], [searched])
+    calls = _fake_reads(monkeypatch, [district], [searched])
 
     async def no_redirect(*args, **kwargs):
         raise staff_roster.httpx.ConnectError("offline")
