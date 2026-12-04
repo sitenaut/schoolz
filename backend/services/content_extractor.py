@@ -18,11 +18,14 @@ import logging
 import os
 import re
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import httpx
 from anthropic import AsyncAnthropic
+from anthropic.types import ContentBlockParam, ToolParam
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -193,15 +196,15 @@ _MAX_IMAGE_BYTES = 4_500_000  # the API rejects images over 5MB
 _MAX_IMAGE_EDGE = 1568  # what the API downsamples to anyway; re-encoding to it keeps flyers under the byte cap
 
 
-def _count_items_per_block_position(items: list[dict]) -> dict[int, int]:
-    counts: dict[int, int] = {}
+def _count_items_per_block_position(items: list[dict]) -> dict[int | None, int]:
+    counts: dict[int | None, int] = {}
     for item in items:
         pos = item.get("source_block_position")
         counts[pos] = counts.get(pos, 0) + 1
     return counts
 
 
-def fallback_link_for_item(item: dict, source_block, items_per_position: dict[int, int]) -> str | None:
+def fallback_link_for_item(item: dict, source_block, items_per_position: dict[int | None, int]) -> str | None:
     """The block's own link_url, but only when it can't be ambiguous - i.e.
     that block produced exactly one item this call. A multi-item block
     (several unrelated dated lines, one passing link mention) fed its
@@ -261,6 +264,13 @@ def _prepare_image(data: bytes) -> tuple[bytes, str] | None:
 # doesn't read as a format problem; (2) route the fetch through the
 # scraper's fetch_raw (real browser fingerprint) the way other
 # bot-blocked downloads already do, rather than a bare httpx.get() here.
+# A flyer read is asked to transcribe every word, and a dense one (a
+# Givebacks fundraiser page, 2026-12-02) ran past 1024 output tokens and was
+# cut off mid-text (schoolz-ops#7). Only tokens produced are billed, so a
+# higher cap costs more only on the flyers that need it.
+_TRANSCRIBE_MAX_TOKENS = 4096
+
+
 async def _vision_extract(client: AsyncAnthropic, image_url: str, image_bytes: bytes | None = None, job_kind: str = "smore.scan") -> str | None:
     """`image_bytes`, when given, skips the httpx fetch entirely and is
     used as-is - for a caller that already has the bytes in hand (a
@@ -286,13 +296,13 @@ async def _vision_extract(client: AsyncAnthropic, image_url: str, image_bytes: b
         _llm_started = time.perf_counter()
         response = await client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=_TRANSCRIBE_MAX_TOKENS,
             **haiku.CALL_KWARGS,
             messages=[
                 {
                     "role": "user",
                     "content": [
-                        {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}},
+                        cast(ContentBlockParam, {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}}),
                         {
                             "type": "text",
                             "text": "Transcribe all text in this image verbatim, and describe any dates, "
@@ -328,7 +338,7 @@ async def _document_extract(client: AsyncAnthropic, pdf_url: str, job_kind: str 
         _llm_started = time.perf_counter()
         response = await client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=_TRANSCRIBE_MAX_TOKENS,
             **haiku.CALL_KWARGS,
             messages=[
                 {
@@ -597,6 +607,8 @@ async def _calendar_says(db: AsyncSession, district_id: str, title: str, start_d
     for row in rows:
         if day_kind(row.title) != kind:
             continue
+        if row.start_date is None:
+            continue
         first = row.start_date.astimezone(_DEFAULT_TZ).date()
         last = first
         if row.end_date:
@@ -735,7 +747,7 @@ async def extract_from_newsletter(
     newsletter: SmoreNewsletter,
     new_blocks: list[SmoreBlock],
     job_kind: str = "smore.scan",
-    retry_blocks: list[SmoreBlock] = (),
+    retry_blocks: Sequence[SmoreBlock] = (),
 ) -> str:
     """`retry_blocks` are earlier blocks still pending vision extraction
     (`pending_vision_retries`). Each gets another read; only the ones that
@@ -754,7 +766,7 @@ async def extract_from_newsletter(
         if not block.pending_vision_extraction:
             continue
         if block.block_type == "image":
-            text = await _vision_extract(client, block.image_url, job_kind=job_kind)
+            text = await _vision_extract(client, block.image_url or "", job_kind=job_kind)
         elif block.block_type == "link" and block.link_url and block.link_url.lower().endswith(".pdf"):
             text = await _document_extract(client, block.link_url, job_kind=job_kind)
         else:
@@ -849,7 +861,7 @@ async def extract_from_newsletter(
             max_tokens=8192,
             **haiku.CALL_KWARGS,
             system=_SYSTEM_PROMPT,
-            tools=[_EXTRACTION_TOOL],
+            tools=[cast(ToolParam, _EXTRACTION_TOOL)],
             tool_choice={"type": "tool", "name": "record_extraction"},
             messages=[{"role": "user", "content": "\n".join(corpus_lines) + current_items_context}],
         )
@@ -885,7 +897,7 @@ async def extract_from_newsletter(
         if isinstance(data.get("summary"), str) and data["summary"].strip():
             summaries.append(data["summary"].strip())
 
-        block_by_position = {b.position: b for b in chunk}
+        block_by_position: dict[int | None, SmoreBlock] = {b.position: b for b in chunk}
         items, dropped = object_list(data.get("items"))
         if dropped:
             record_parse_issue("smore.scan", "unexpected_format", newsletter_id=newsletter.id, sample=str(dropped)[:200])
