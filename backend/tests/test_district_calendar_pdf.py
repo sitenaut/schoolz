@@ -277,3 +277,63 @@ async def test_an_unchanged_pdf_narrows_stored_rows_by_a_closing_parenthetical(m
         out = await district_calendar_pdf_scan.run(db, {"district_id": district.id})
         assert "1 narrowed" in out
         assert row.applies_to_school_types == ["high"]
+
+
+@pytest.mark.anyio
+async def test_an_unchanged_pdf_narrows_a_row_whose_printed_text_says_elem_only(monkeypatch):
+    # Woodbridge, December 2026: the row's title is "Early Dismissal" and the
+    # calendar's printed text "1-4 Early Dismissal - Elem ONLY", so its middle
+    # and high schools showed a week of early dismissals.
+    import uuid
+    from datetime import datetime
+
+    import database
+    from models import District, School, SchoolContentItem
+    from scheduler.jobs import district_calendar_pdf_scan
+    from services import district_calendar_pdf
+
+    data = b"%PDF-1.4 same calendar"
+    digest = district_calendar_pdf.content_hash(data)
+
+    async def fake_fetch(url):
+        return "https://x.example/cal.pdf", data
+
+    async def no_model(_):
+        raise AssertionError("an unchanged file must not be read again")
+
+    monkeypatch.setattr(district_calendar_pdf, "fetch_pdf", fake_fetch)
+    monkeypatch.setattr(district_calendar_pdf, "extract_events", no_model)
+    async with database.SessionLocal() as db:
+        district = District(name=f"Woodbridge {uuid.uuid4().hex[:6]}", calendar_pdf_url="https://x.example/cal")
+        db.add(district)
+        await db.flush()
+        db.add_all([
+            School(name="Testville High School", slug=f"th-{uuid.uuid4().hex[:6]}", district_id=district.id, school_type="high"),
+            School(name="Testville Middle School", slug=f"tm-{uuid.uuid4().hex[:6]}", district_id=district.id, school_type="middle"),
+            School(name="Maple Street Elementary School", slug=f"te-{uuid.uuid4().hex[:6]}", district_id=district.id, school_type="elementary"),
+        ])
+        row = SchoolContentItem(
+            scope="district", district_id=district.id, category="event", is_all_day=True, source=district_calendar_pdf.SOURCE,
+            title="Early Dismissal", description="1-4 Early Dismissal - Elem ONLY",
+            start_date=datetime(2026, 12, 1, tzinfo=district_calendar_pdf.TZ), end_date=datetime(2026, 12, 5, tzinfo=district_calendar_pdf.TZ),
+            external_uid=f"{district_calendar_pdf.UID_PREFIX}:{digest}:2026-12-01:x",
+        )
+        db.add(row)
+        await db.flush()
+        out = await district_calendar_pdf_scan.run(db, {"district_id": district.id})
+        assert "1 narrowed" in out
+        assert row.applies_to_school_types == ["elementary"]
+
+
+def test_elem_narrows_only_beside_an_only():
+    from services.district_calendar import school_types_from_title
+
+    schools = [
+        ("Testville High School", None, "high"),
+        ("Testville Middle School", None, "middle"),
+        ("Maple Street Elementary School", None, "elementary"),
+    ]
+    assert school_types_from_title("Early Dismissal 1-4 Early Dismissal - Elem ONLY", schools) == ["elementary"]
+    assert school_types_from_title("Elem. Only Early Dismissal", schools) == ["elementary"]
+    # Without "only" it is just a word in a district-wide title.
+    assert school_types_from_title("Early Dismissal - Elem Conferences", schools) is None

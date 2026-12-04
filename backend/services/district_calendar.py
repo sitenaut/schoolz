@@ -316,7 +316,8 @@ _ALL_STUDENTS_RE = re.compile(r"\ball\s+students\b", re.I)
 _ONLY_TYPE_WORDS = [
     (re.compile(r"\bjr\.?\s*/?\s*sr\.?\s*(?:high|hs)\b|\bhigh\s+schools?\b|\bhs\b", re.I), "high"),
     (re.compile(r"\bmiddle\s+schools?\b|\bms\b", re.I), "middle"),
-    (re.compile(r"\belementar(?:y|ies)\b", re.I), "elementary"),
+    # Woodbridge abbreviates: "1-4 Early Dismissal - Elem ONLY".
+    (re.compile(r"\belementar(?:y|ies)\b|\belem\b", re.I), "elementary"),
 ]
 
 
