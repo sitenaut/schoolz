@@ -1134,15 +1134,13 @@ def own_location_option(html: str, school_names: list[str | None]) -> tuple[str,
     return fullest[0][1:] if len(fullest) == 1 else None
 
 
-# A read with fewer cards than the directory's label promises ("showing
-# 1 - 40 of 207 constituents") is read once more, waiting longer on each
-# page: the droplet, whose Chromium ran playwright-stealth, once read 2 of
-# Highland Regional's 6 pages. Not one that used every page it may - a
-# longer directory can't be read whole. That limit is playwright-scraper's
-# (25); at 20, Eastern Regional's 24 pages were read as 20 for months
-# (240 of its 277 people).
-_MAX_PAGES = 25
-_SLOW_CLICK_MS = 3000  # playwright-scraper's longest wait_after_click_ms
+# Only a directory's first page is read. Finalsite's robots.txt asks
+# crawlers to skip `?const_page=` (the pages the next-page click loads), and
+# since 2026-12-02 its sites answer those with a Cloudflare challenge. Until
+# then every page was clicked through (up to 25) and a short read was read
+# again more slowly. A school's Location filter often fits its whole staff on
+# page 1; a longer directory is read in part, and a part read deletes nobody.
+_MAX_PAGES = 1
 
 
 async def _click_through(url: str, wait_after_click_ms: int = 1200) -> list[str]:
@@ -1164,20 +1162,13 @@ def _card_ids(pages_html: list[str]) -> set[str]:
 
 
 async def _read_every_page(url: str, pages_html: list[str]) -> tuple[list[str], tuple[int, int] | None]:
-    """`pages_html` (a read of `url`), or a slower second read of `url` when
-    that one stopped with fewer cards than the directory's label promises.
-    Then (cards read, cards listed) when the read it keeps is still short."""
+    """`pages_html` (a read of `url`), and (cards read, cards listed) when it
+    holds fewer cards than the directory's label promises: only page 1 is
+    read (_MAX_PAGES), so a longer directory is short by design."""
     label = _DIRECTORY_TOTAL_RE.search(pages_html[0]) if pages_html else None
     if not label:
         return pages_html, None
     listed, read = int(label.group(1)), len(_card_ids(pages_html))
-    if read < listed and len(pages_html) < _MAX_PAGES:
-        try:
-            again = await _click_through(url, wait_after_click_ms=_SLOW_CLICK_MS)
-        except Exception:  # noqa: BLE001 - the first read stands
-            again = []
-        if len(_card_ids(again)) > read:
-            pages_html, read = again, len(_card_ids(again))
     return pages_html, None if read >= listed else (read, listed)
 
 
@@ -1191,8 +1182,7 @@ def _mark_short(people: list[dict], short: tuple[int, int] | None) -> list[dict]
 
 
 async def _read_constituent_directory(url: str, school_names: list[str | None], first_page: str | None = None) -> list[dict]:
-    """Every card in a Finalsite directory, clicked through page by page
-    (and read again when that missed some: _read_every_page). A directory
+    """The cards on a Finalsite directory's first page (_MAX_PAGES). A directory
     that lists the whole district (a school subsite's directory redirecting
     to the district's) is re-read narrowed to this school's Location; the
     redirect drops a query string, so the filter goes on the final URL.
