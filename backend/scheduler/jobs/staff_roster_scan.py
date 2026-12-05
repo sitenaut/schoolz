@@ -1,7 +1,7 @@
 import re
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import District, School, StaffMember
@@ -40,6 +40,7 @@ async def _known_contacts(db: AsyncSession, school: School) -> tuple[str, list[d
 
 
 _TYPE_DEPARTMENTS = {"elementary": "ES", "middle": "MS", "high": "HS"}
+_TYPE_WORD_RE = re.compile(r"\s+(?:ELEMENTARY|MIDDLE|HIGH|INTERMEDIATE|PRIMARY)$")
 
 
 def apptegy_school_departments(school: School, same_type_siblings: int) -> set[str]:
@@ -55,8 +56,30 @@ def apptegy_school_departments(school: School, same_type_siblings: int) -> set[s
     # Township of Franklin's chips are the building's full name ("Mary F. Janvier School").
     if school.name:
         codes.add(school.name.upper())
-        codes.add(re.sub(r"\s+SCHOOL$", "", school.name.upper()))
+        bare = re.sub(r"\s+SCHOOL$", "", school.name.upper())
+        codes.add(bare)
+        # Kearny's drop the type word too ("Garfield", "Lincoln", "Kearny High").
+        codes.add(_TYPE_WORD_RE.sub("", bare))
+    if school.short_name:
+        codes.add(school.short_name.upper())
     return codes
+
+
+async def _narrow_to_building(db: AsyncSession, school: School, roster: list[dict], checked: str) -> tuple[list[dict], str]:
+    """Kearny's school orgs each return the whole district (582 people), with
+    the building as the department chip; the site narrows it with a filter the
+    API doesn't apply by default. Unnarrowed, every school stored every
+    principal. Only a roster whose chips name two or more of the district's
+    buildings is narrowed, so a school's own directory with subject
+    departments ("Math", "Guidance") is kept whole."""
+    schools = (await db.execute(select(School).where(School.district_id == school.district_id))).scalars().all() if school.district_id else [school]
+    chips = {(p["department"] or "").upper() for p in roster}
+    buildings = [s for s in schools if apptegy_school_departments(s, same_type_siblings=1) & chips]
+    if len(buildings) < 2:
+        return roster, checked
+    siblings = sum(1 for s in schools if s.id != school.id and s.school_type == school.school_type)
+    codes = apptegy_school_departments(school, siblings)
+    return [p for p in roster if (p["department"] or "").upper() in codes], f"{checked} narrowed to {', '.join(sorted(codes))}"
 
 
 async def _apptegy_district_roster(db: AsyncSession, school: School, checked: str) -> tuple[list[dict], str]:
@@ -104,7 +127,9 @@ async def run(db: AsyncSession, params: dict) -> str | None:
         # possible: apptegy.py has no website scraper of its own).
         roster = await fetch_apptegy_staff(school.apptegy_org_id)
         checked = f"Apptegy org {school.apptegy_org_id}"
-        if not roster:
+        if roster:
+            roster, checked = await _narrow_to_building(db, school, roster, checked)
+        else:
             roster, checked = await _apptegy_district_roster(db, school, checked)
     elif school.staff_directory_url:
         # A directory the school publishes as a document (PDF table, Google Slides) - there is no page to parse.
@@ -141,9 +166,13 @@ async def run(db: AsyncSession, params: dict) -> str | None:
 
     dropped_ids: set[str] = set()
     if school.website_url and not school.apptegy_org_id:
-        siblings = (
-            await db.execute(select(School).where(School.website_url == school.website_url, School.id != school.id))
-        ).scalars().all()
+        # Sister schools on one site; and when the directory says where each
+        # person works (Dunellen's one district table, each school on its own
+        # page), every school in the district.
+        same = School.website_url == school.website_url
+        if school.district_id and any(e.get("locations") for e in roster):
+            same = or_(same, School.district_id == school.district_id)
+        siblings = (await db.execute(select(School).where(same, School.id != school.id))).scalars().all()
         roster, dropped = drop_sibling_school_staff(
             roster, [school.short_name, school.name], [[s.short_name, s.name] for s in siblings]
         )
@@ -210,10 +239,12 @@ async def run(db: AsyncSession, params: dict) -> str | None:
     note = f" ({contacts_added} from the contact page)" if contacts_added else ""
     short = next((e["directory_short"] for e in roster if e.get("directory_short")), None)
     if short:
-        # Nothing it missed was deleted (only a read that got every card
-        # deletes), but part of a roster mustn't pass for all of it.
+        # Only a directory's first page is read (staff_roster._MAX_PAGES), so a
+        # longer one is part read by design: not a warning, which would turn every
+        # big school's run amber, but said, so part of a roster doesn't pass for
+        # all of it. Nothing it missed was deleted (only a full read deletes).
         return (
-            f"WARNING[roster_incomplete]: read {short[0]} of the {short[1]} people the directory lists, "
-            f"even on a second read; {created} new, {updated} updated, {len(roster)} total{note}"
+            f"roster (first page only): read {short[0]} of the {short[1]} people the directory lists; "
+            f"{created} new, {updated} updated, {len(roster)} total{note}"
         )
     return f"roster: {created} new, {updated} updated, {len(roster)} total{note}"

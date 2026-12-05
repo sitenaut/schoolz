@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyticsPath, analyticsTitle, schoolViews, shouldTrack } from "./analytics";
+import { analyticsPath, analyticsTitle, pageParams, schoolViews, shouldTrack } from "./analytics";
 
 describe("analyticsPath", () => {
   it("keeps a public school's real path so landing pages are reportable", () => {
@@ -83,5 +83,14 @@ describe("analyticsTitle", () => {
     expect(analyticsTitle("Safe Harbor Shelter · Hope Org · Localz")).toBe("schoolz");
     expect(analyticsTitle("Ayuda alimentaria en Nueva Jersey · Localz")).toBe("schoolz");
     expect(analyticsTitle("Calendar · schoolz")).toBe("Calendar · schoolz");
+  });
+});
+
+describe("pageParams", () => {
+  it("reports the cleaned path and a title that is never a Localz listing's", () => {
+    const page = pageParams("https://schoolz.sitenaut.com", analyticsPath("/login", "?next=/invites/abc123&fbclid=x"), "Food Pantry · Some Org · Localz");
+    expect(page.page_location).toBe("https://schoolz.sitenaut.com/login");
+    expect(page.page_location).not.toContain("abc123");
+    expect(page.page_title).toBe("schoolz");
   });
 });

@@ -28,6 +28,10 @@ thing routing looks at.
 | `ticket` | real, but it can wait for daylight | IRM, "schoolz ticket" chain: default notification rules, once | daily |
 | `info` | a trigger worth knowing; nothing to do on its own | email, one per alert name, batched | weekly |
 
+Separately, `scripts/grafana_sync.py:sync_triage` copies every alert on the
+shared stack to the triage desk's webhook (the first route in the tree, with
+`continue`), so the routing above is unchanged by it.
+
 `kind` says what sort of thing fired, which is what decides the tier:
 
 | kind | what it is | default tier |
@@ -42,7 +46,7 @@ actionable alert (the availability SLO) and an email naming the route - not two
 pages for one problem. If a cause fires with no symptom, the system absorbed it.
 
 `component` (`edge`, `api`, `prerender`, `scheduler`, `scans`, `scraper`, `llm`, `auth`,
-`database`, `alexa`, `growth`) is for filtering and grouping; IRM alert groups
+`database`, `backup`, `alexa`, `growth`) is for filtering and grouping; IRM alert groups
 are per alert name + component.
 
 **Managing an alert as informational vs actionable** is therefore one word:
@@ -62,7 +66,7 @@ planned deploy window is a silence on `tier=page`.
 | SLO | objective | counts as good | deliberately excluded |
 |---|---|---|---|
 | API availability | 99.5% | a request answered without a 5xx | `/prerender` (own SLO), CORS preflights |
-| API latency | 95% within 1s | an interactive GET under 1 second | `/chat`, `/admin/*`, scraper and job routes - slow by design |
+| API latency | 95% within 1s | a visitor's interactive GET under 1 second | `/chat`, `/admin/*`, scraper and job routes - slow by design; calls made for crawlers and programs (`traffic="automated"`) |
 | Prerender for crawlers | 99% | a `/prerender` request that returned a page | - |
 | Scan runs | 99% | a run that didn't end in `error` (warnings are finished runs) | skipped runs |
 
@@ -84,8 +88,9 @@ scan SLO. `schoolz-job-failing` reads the database instead and has no such gap.
 - **The web container** (nginx) emits nothing. Its health is inferred from RUM
   and from the outside probe.
 - **Postgres** itself (connections, disk) is only visible from the app's pool.
-- **CloudWatch** rules exist only once a read-only key is in
-  `env/secrets.prod.env` (`GRAFANA_CLOUDWATCH_*`); until then they're skipped.
+- **CloudWatch** rules exist only when the sync is given a read-only key
+  (`GRAFANA_CLOUDWATCH_*`, from the prod vault through
+  `env.op/grafana-sync.prod.env`); without it they're skipped.
 
 ## Alerts
 
@@ -126,8 +131,10 @@ database (or `grafana_ro` lost its grant on `scheduler_heartbeats`).
 ### schoolz-slo-api-availability-fast
 Visitors are getting server errors at a rate that empties the budget in days.
 The `schoolz-route-5xx` email names the route. API dashboard → errors by route,
-then the trace for one failing request. If it started with a deploy, roll back
-first and diagnose second.
+then the trace for one failing request. Only about 1 in 5 requests that start
+their own trace (crawlers, API keys) keeps it; a visitor's request and every job
+run always do, and the `unhandled_error` log line has the traceback either way.
+If it started with a deploy, roll back first and diagnose second.
 
 ### schoolz-slo-api-availability-slow
 A steady trickle of 5xx. Same path as the fast alert without the urgency: find
@@ -135,8 +142,14 @@ the route, find the exception in Loki (`service_name="schoolz-api"`, level error
 
 ### schoolz-slo-api-latency-fast
 ### schoolz-slo-api-latency-slow
-More than 5% of interactive GETs are taking over a second. `schoolz-route-slow`
-names the route. Usual causes, in order: a cold machine (compare with cold-start
+More than 5% of visitors' interactive GETs are taking over a second. It reads
+`schoolz_http_interactive_get_duration_seconds{traffic="visitor"}`, which the
+API records itself: calls a page makes while rendered for a crawler (the
+nightly `prerender.warm` above all) are `traffic="automated"` and don't count,
+nor are routes only a program asks for (`/sitemap.xml`, the family feed:
+`main._AUTOMATED_CLIENT_ROUTES`).
+`schoolz-route-slow` names the route, but on the request histogram, which
+can't tell the two apart, so it stays quiet during the warm-up. Usual causes, in order: a cold machine (compare with cold-start
 count), one route's query plan (trace → SQL spans), the database pool
 (`schoolz-db-pool-saturated`).
 
@@ -159,10 +172,12 @@ The scheduler is alive but nothing has run for 13 hours. Check `/admin` → Jobs
 are jobs enabled, and does the scheduler log show them being loaded on reconcile?
 
 ### schoolz-backup-stale
-The nightly backup has not reported a success in 30 hours, so the newest dump in
-the bucket is at least a night old. `gh run list --workflow backup.yml` shows
-whether it failed or never started (GitHub disables schedules in a repo with no
-commits for 60 days); the failed step's log names the cause. Fix it, then
+The backup has not reported a success in 30 hours, so the newest dump in the
+bucket is at least a night old. It checks every 6 hours and dumps when the last
+dump is 20 hours old, so this means several runs in a row failed or never
+started. `gh run list --workflow backup.yml` shows which (GitHub disables
+schedules in a repo with no commits for 60 days); the failed step's log names
+the cause. Fix it, then
 `gh workflow run backup.yml` - the alert clears on the next success. If the dump
 step passed and only "Report success to Grafana" failed, the backup exists and
 the problem is the OTLP secrets. `docs/BACKUPS.md` has the rest.
@@ -170,7 +185,17 @@ the problem is the OTLP secrets. `docs/BACKUPS.md` has the rest.
 ### schoolz-job-stuck
 A run of this kind has been in flight for over an hour. Don't force-error it on
 a hunch - a long run that checkpoints is healthy. Look at the run's
-`last_progress_at` and the scheduler log for that job before touching it.
+`last_progress_at` and the scheduler log for that job before touching it. The
+nightly `prerender.warm` is left out: it always runs over an hour, and has
+`schoolz-prerender-warm-stuck` instead.
+
+### schoolz-prerender-warm-stuck
+The nightly prerender warm-up has been running for over 3 hours; it normally
+takes 35-115 minutes from 10:40 PM Eastern. Its run's `log_excerpt` and
+`last_progress_at` (`scripts/schoolz-api.sh prod GET /scheduled-jobs/<id>/runs`)
+say whether it is still rendering. Still progressing usually means each render
+got slow (the API, or the prerender's own browser); no progress means the
+reaper should clear it within 45 minutes.
 
 ### schoolz-job-failing
 This specific job's last two runs both errored. `/admin` → Jobs → Runs has the
@@ -185,8 +210,13 @@ in `backend/fly.toml` and the limit in the alerts builder together.
 
 ### schoolz-db-pool-saturated
 Every connection in a process's pool (3 + 1 per API machine, 4 + 2 for the
-scheduler) has been checked out for 10 minutes. Further requests queue, then
-fail `db_pool_timeout`. Look for one slow query in traces, or a code path
+scheduler) has been checked out for 10 minutes. On the API a request waits 5
+seconds for one, then gets a 503 "busy" with `Retry-After` (log line
+`db_pool_busy`; the page retries once); a scan waits 30 and fails
+`db_pool_timeout`. A burst of page loads is the usual cause on the API: the
+three lists every page asks for are cached for anonymous visitors
+(`services/public_lists.py`), so check for a crawler loading the app itself
+(requests tagged `traffic="automated"`, see the latency SLO above). Look for one slow query in traces, or a code path
 holding a session across a network call. Don't just raise the pool: all
 processes share the session pooler's 15 connections (the sum is in
 `backend/database.py`), and going over turns waits into `EMAXCONNSESSION` 500s.
@@ -212,7 +242,7 @@ renamed away from `schoolz-web` / `schoolz-api`, or never saved.
 ### schoolz-auth-stalled
 A visitor's auth check never resolved and they saw the Reload fallback. This is
 the supabase-js lock deadlock's signature - see "Supabase auth deadlock" in
-`CLAUDE.md`. Any recent change touching `AuthContext` or `apiFetch` is the suspect.
+`frontend/CLAUDE.md`. Any recent change touching `AuthContext` or `apiFetch` is the suspect.
 
 ### schoolz-chatbot-unavailable
 Chat questions are getting "the assistant isn't available right now". The
@@ -231,7 +261,17 @@ Context for an availability burn: which route, how many. Nothing to do if the
 SLO alert isn't firing.
 
 ### schoolz-route-slow
-Context for a latency burn: which route's p95 is over 2.5s.
+Context for a latency burn: which route's p95 is over 2.5s. It reads the request
+histogram, which can't tell the nightly warm-up's renders from visitors, so it
+stays quiet while `prerender.warm` runs and for 30 minutes after.
+
+### schoolz-cache-too-small
+A response cache (`services/response_cache.py`) was handed an entry bigger than
+its limit, so it holds nothing for that request and recomputes it every time.
+The `response_cache_entry_too_big` log line names the cache and the size: raise
+that cache's `max_entry_bytes` (and `max_total_bytes`) where it is built, after
+checking the machine's memory has room. It is logged once per cache per process,
+so it comes back after every deploy until fixed.
 
 ### schoolz-scraper-failing
 Over 30% of schoolz's calls to one scraper failed for reasons that are the

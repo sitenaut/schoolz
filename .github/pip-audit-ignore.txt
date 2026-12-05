@@ -1,0 +1,9 @@
+# Advisories the audit-python job (.github/workflows/ci.yml) skips. Only for
+# one with no fixed release yet: when a fix is out, bump the package instead
+# (backend/requirements.in, then regenerate requirements.txt).
+#
+# One per line: the advisory ID (GHSA-... or PYSEC-...), the date to look
+# again (YYYY-MM-DD), then why it's safe to wait. Past that date the job fails
+# until the line is removed or its date moved. For example:
+#
+#   GHSA-xxxx-xxxx-xxxx  2027-01-15  somepackage: no fix released; we never call the affected parser

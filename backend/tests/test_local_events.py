@@ -507,3 +507,73 @@ def test_no_local_events_source_claims_to_be_a_browser():
         if browser.search(line)
     ]
     assert claims == []
+
+
+def _two_scrapers(monkeypatch, handler):
+    import httpx
+
+    from local_events.sources import scraper
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(scraper.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setenv("LOCAL_EVENTS_SCRAPER_URL", "https://droplet.test")
+    monkeypatch.setenv("LOCAL_EVENTS_SCRAPER_KEY", "k")
+    monkeypatch.setenv("SCRAPER_URL", "http://fly.test")
+    monkeypatch.setenv("SCRAPER_API_KEY", "k")
+    monkeypatch.delenv("RESIDENTIAL_SCRAPER_URL", raising=False)
+    return scraper
+
+
+@pytest.mark.anyio
+async def test_a_site_goes_first_to_the_scraper_that_last_answered_it(monkeypatch):
+    """runnemedepubliclibrary.org's feed was memory-killed on the droplet on
+    every request, then read by Fly: four droplet kills a run, one per try."""
+    import httpx
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(f"{request.url.host} {json.loads(request.content)['url']}")
+        if request.url.host == "droplet.test" and "library.test" in request.content.decode():
+            return httpx.Response(502, json={"detail": "Render exceeded the 900MB memory budget and was killed"})
+        return httpx.Response(200, json={"html": "<pre>{}</pre>", "fetched_url": "x"})
+
+    scraper = _two_scrapers(monkeypatch, handler)
+    for page in (1, 2, 3):
+        await scraper.fetch_rendered_html(f"https://library.test/wp-json/tribe/events/v1/events?page={page}")
+    await scraper.fetch_rendered_html("https://other.test/events")
+
+    assert calls == [
+        "droplet.test https://library.test/wp-json/tribe/events/v1/events?page=1",
+        "fly.test https://library.test/wp-json/tribe/events/v1/events?page=1",
+        "fly.test https://library.test/wp-json/tribe/events/v1/events?page=2",
+        "fly.test https://library.test/wp-json/tribe/events/v1/events?page=3",
+        # Another site keeps the usual order.
+        "droplet.test https://other.test/events",
+    ]
+
+
+@pytest.mark.anyio
+async def test_a_remembered_scraper_that_stops_answering_is_forgotten(monkeypatch):
+    import httpx
+
+    calls: list[str] = []
+    fly_works = {"yes": True}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        if request.url.host == "fly.test" and fly_works["yes"]:
+            return httpx.Response(200, content=json.dumps({"body": "BEGIN:VCALENDAR"}))
+        if request.url.host == "droplet.test" and not fly_works["yes"]:
+            return httpx.Response(200, content=json.dumps({"body": "BEGIN:VCALENDAR"}))
+        return httpx.Response(200, content=json.dumps({"body": "<title>Just a moment...</title>"}))
+
+    scraper = _two_scrapers(monkeypatch, handler)
+    url = "https://town.test/calendar.ics"
+    await scraper.fetch_raw_via_scraper(url)
+    assert calls == ["droplet.test", "fly.test"]
+    fly_works["yes"] = False
+    calls.clear()
+    await scraper.fetch_raw_via_scraper(url)  # Fly first, now challenged; the droplet answers
+    await scraper.fetch_raw_via_scraper(url)
+    assert calls == ["fly.test", "droplet.test", "droplet.test"]

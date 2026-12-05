@@ -236,6 +236,7 @@ export function ChatWidget() {
               placeholder={user ? t("What's due tomorrow? Any missing work?") : t("Ask about a school, bell times, lunch...")}
               maxLength={2000}
               disabled={sending}
+              // eslint-disable-next-line jsx-a11y-x/no-autofocus -- the chat dialog's one field: opening the chat is asking a question
               autoFocus
             />
             <button className="btn btn-primary chat-send" type="submit" disabled={sending || !input.trim()} aria-label={t("Send")}>

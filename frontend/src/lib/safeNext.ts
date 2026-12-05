@@ -4,7 +4,12 @@ import { ROUTER_BASENAME } from "./i18n";
  * concatenates it after the origin for Supabase's redirect, where "@evil.com"
  * or "//evil.com" would leave the site. */
 export function safeNext(raw: string | null): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") ? raw : "/";
+  // No backslash or control character anywhere: browsers read "\" as "/" and
+  // drop tabs and newlines, so "/\t/evil.com" would become "//evil.com"
+  // (the tricks behind React Router's open-redirect advisories).
+  // eslint-disable-next-line no-control-regex
+  if (!raw || !raw.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(raw)) return "/";
+  return raw.startsWith("//") ? "/" : raw;
 }
 
 /** A path that takes a page load to reach. Gradez runs in a document that

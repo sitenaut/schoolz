@@ -1,0 +1,25 @@
+rules:
+  - id: tests-sessionlocal-bound-at-import
+    message: >-
+      A test module that binds database.SessionLocal at import time keeps the
+      real sessionmaker: conftest's autouse fixture patches database.SessionLocal
+      only when each test starts, so this one writes to the shared local
+      database and its rows are never rolled back. Call database.SessionLocal()
+      inside the test or helper, or import it inside the function
+      (CLAUDE.md, "Testing").
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "/backend/tests/"
+    patterns:
+      - pattern-either:
+          - pattern: from database import SessionLocal
+          - pattern: from database import SessionLocal as $ALIAS
+          - pattern: $NAME = database.SessionLocal
+      - pattern-not-inside: |
+          def $FUNC(...):
+            ...
+      - pattern-not-inside: |
+          async def $FUNC(...):
+            ...

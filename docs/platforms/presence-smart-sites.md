@@ -24,7 +24,8 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
   job title); the preschools use a document viewer and report `no_staff_found`. `documents.scan`
   works on some. Calendars are not ICS: the district calendar is a PDF and each
   school page has a JSON API at `/api/calendars/<calID>/events?start_date=..&end_date=..`
-  (`calID` in the page's `page_calendar?calID=` link) — no scanner reads it yet.
+  (`calID` in the page's `page_calendar?calID=` link) — no scanner reads it yet
+  (each calendar also has a public ICS: see Palmyra and Riverside below).
 
 - **Cinnaminson (ParentSquare Smart Sites) and Delran (Presence)** — both K-12
   with no sending or receiving partners. Seeds
@@ -46,7 +47,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     row is titled "Teacher", so no contact resolves from it. Nurses come from
     each school's nurse page, where the name is the line carrying nursing
     credentials ("..., RN, BSN, CSN" — `role_pages._credentialed_nurse`);
-    principals from the NJ DOE CSV (`scripts/import_njdoe_contacts.py` locally,
+    principals from the NJ DOE CSV (`backend/scripts/import_njdoe_contacts.py` locally,
     carried to prod by `seed-with-results.sh`). The footer phone prints "+1", stripped.
   - **Presence calendars**: `https://<host>/ICalendarHandler?calendarId=<id>`,
     where the id is the `parentId.<n>=` value in the home page's event links
@@ -131,8 +132,8 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 
 - **Schools as pages of one district host** (`edgewaterparksd.org/mildred-magowan-elementary-school`): the site-relative AJAX endpoints (`/includes/ajax/load_stack_staff_directory.php`, `/api/calendars/<id>/events`) answer only at the host root (under the page they 404), and every page's footer is the district office. `smart_sites.fetch_roster` posts to the origin, and `discover_school_info` flags a sub-page as `shared_footer` so `school_info.scan` only fills blanks.
 - A contacts page can hold both a hand-typed role list (name, title, `mailto:`) and a `getOnDemandDirectoryContent` widget whose titles are a group label ("MES Teachers"); `fetch_roster` reads only the widget, and the contact-page fallback found the nurse but not the principal (NJ DOE CSV fills that).
-- `staff_directory_url` is for a directory published as a document (PDF, Google Sheet or Slides); setting it to a contacts page makes the roster scan parse that HTML as a PDF and fail.
-- Everything else is Google Drive `file/d/<id>/view` links (menus, the district calendar PDF, forms). `district_calendar_pdf._drive_calendar_link` reads only text before the anchor, so a link whose own text is "District Calendar" is missed.
+- `staff_directory_url` is for a directory published as a document (PDF, Google Sheet or Slides), a JSON feed or a Finalsite constituent directory (`fetch_directory_document`); set to any other contacts page, the roster scan finds no one.
+- Everything else is Google Drive `file/d/<id>/view` links (menus, the district calendar PDF, forms). `district_calendar_pdf._drive_calendar_link` reads the text before the anchor and the link's own text ("District Calendar").
 
 ## Palmyra and Riverside (found onboarding)
 
@@ -160,7 +161,18 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 - A district ICS can carry ArbiterLive games copied in by ParentSquare ("Football: A vs B (Varsity)", "CANCELLED - Boys …"), duplicating the Arbiter scan: skip them with `skip_title_prefixes`.
 - The directory widget can return a Name/Department table with every department "-" and no titles.
 - A nurse page can put a heading ("Contact Information", "Health Forms") right above the nurse's address; `role_pages` refuses heading words as names, and the contact-page pass then finds the real nurse.
-- A Drive calendar link's own text ("District Calendar") is what names it; monthly lunch menus can be Drive PNGs (`<band> <School> LunchMenu_YYYY-MM-MON.pptx.png`) that nothing reads.
+- A Drive calendar link's own text ("District Calendar") is what names it; monthly lunch menus can be Drive PNGs (`<band> <School> LunchMenu_YYYY-MM-MON.pptx.png`), found by their Drive titles (`services/menu_filenames.py`) and read by the vision pass.
 - SchoolCafé Nutri-Serve ISDs can resolve with menus published in search yet return `[]` from `GetSchoolsList` (Delsea 4705, Elk 4698).
 
 - **Mercer County (Robbinsville, Trenton)** — Smart Sites can have native calendars with `/sndreq/generateCalendarICS.php?calendar_id=N`; a nav item can redirect across hosts. Trenton's Presence calendars are `ICalendarHandler?calendarId=N`; a school's is usually an exact copy of the district's with a suffixed UID (`20760618-20765158`), so compare titles and dates, not UIDs. `parentId.<n>=` also matches quick-link portlets: take the id only from links carrying `localStartDate`. Document widget subfolders can be `Type: content_folder` with `FolderCount: 0`, which `presence_documents` treats as files. Menus can be `.pptx`. ArbiterLive's search misses schools whose listing lacks the town's name: search each school's own word too.
+
+## Hudson County (Harrison, Hoboken, East Newark; Guttenberg on Smart Sites)
+
+- Presence calendar feed: `https://<host>/ICalendarHandler?calendarId=<id>`, the id being the `parentId.<n>=` value in the homepage's event links or the `objectId` in the calendar page's `AddEventClick` script. Google-synced calendars carry UIDs like `<googleid>@google.com-<eventId>`. A school's feed can be an exact copy of the district's plus a stray "Test" event (Harrison WMS): compare UIDs before wiring.
+- Hoboken's schools are pages of one district host: a school's real home is `/schools/<name>_-_home` (the og:url); `/schools/<name>` is a district hub with the district footer. One calendar serves every school, told apart by title prefix ("Hoboken HS", "Brandt", "Connors"). Section pages can sit under unrelated branches of the tree (Wallace's under `/summer_programs/...`).
+- A school's address can be only in `#header-address` (Hoboken Connors); `_parse_presence_footer` reads it after `#footer-address`.
+- A district calendar PDF can be embedded as `<iframe src="/UserFiles/.../School Calendar 2026-2027b.pdf\n">` with no link anywhere (Harrison); `find_pdf_link` now reads `src=` too.
+- A `/calendar` slug can 302 to last year's PDF while the homepage quick link holds the current one (East Newark).
+- Presence "Admin Staff" directory groups can be the same untitled district accounts on every subsite (Harrison High and Hamilton both returned the same 11).
+- Smart Sites (Guttenberg's alkschool.org): the native calendar's ICS (`/sndreq/generateCalendarICS.php?calendar_id=N`) has single-day all-day events with DTEND equal to DTSTART; the "School Calendar" page is only a JPG.
+- Middlesex (2026-11): Dunellen's staff directory is one district table (Name / Title / Location / Contact) whose Location column `parse_directory` now reads and the roster scan splits on. Its schools are pages on the district host, so every footer is the district office. Piscataway's school calendars are each a Google calendar (`<abbr>calendar@pway.org`, no district union mixed in); Eisenhower switched to the native calendar mid-year (`generateCalendarICS.php?calendar_id=132082`), leaving its Google feed stale. Athletics nav items can 302 straight to `<name>.digitalsports.com`.

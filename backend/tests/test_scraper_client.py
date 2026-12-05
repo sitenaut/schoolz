@@ -261,6 +261,32 @@ async def test_fetch_raw_bytes_says_what_each_scraper_answered(monkeypatch):
         await scraper_client.fetch_raw_bytes("https://school.example/staff.pdf")
 
 
+async def test_fetch_raw_bytes_raises_refused_only_when_every_scraper_was_refused(monkeypatch):
+    """A 403 or 429 from the source on every scraper is a bot wall
+    (ScraperRefused, recorded as source_blocked)."""
+    _set_services(monkeypatch, fallback=("https://droplet", "dkey"), residential=("https://pi", "rkey"))
+    _recorded_calls(monkeypatch)
+    _mock_http(monkeypatch, lambda request: httpx.Response(
+        200, json={"status": 429 if request.url.host == "pi" else 403, "body_base64": "PGh0bWw+"}))
+    with pytest.raises(scraper_client.ScraperRefused, match="primary: HTTP 403; droplet: HTTP 403; pi: HTTP 429"):
+        await scraper_client.fetch_raw_bytes("https://school.example/staff-directory")
+
+
+async def test_fetch_raw_bytes_is_not_refused_when_one_scraper_failed_otherwise(monkeypatch):
+    _set_services(monkeypatch, fallback=("https://droplet", "dkey"), residential=("https://pi", "rkey"))
+    _recorded_calls(monkeypatch)
+
+    def mixed(request):
+        if request.url.host == "droplet":
+            return httpx.Response(200, json={"body": "text only"})
+        return httpx.Response(200, json={"status": 403, "body_base64": "PGh0bWw+"})
+
+    _mock_http(monkeypatch, mixed)
+    with pytest.raises(RuntimeError) as caught:
+        await scraper_client.fetch_raw_bytes("https://school.example/staff-directory")
+    assert not isinstance(caught.value, scraper_client.ScraperRefused)
+
+
 @pytest.mark.anyio
 async def test_fetch_html_sends_stealth(monkeypatch):
     """No stealth choice unless the caller makes one (prerender does)."""
@@ -374,6 +400,32 @@ def test_a_broken_certificate_is_not_retried():
     req = httpx.Request("POST", "http://scraper/fetch-html")
     resp = httpx.Response(502, request=req, text='{"detail":"net::ERR_CERT_COMMON_NAME_INVALID at https://www2.eboard.com/"}')
     assert not _is_retryable(httpx.HTTPStatusError("bad gateway", request=req, response=resp))
+
+
+def test_an_address_that_downloads_a_file_is_not_retried():
+    """A render of a file fails "Download is starting" on every scraper the
+    same way: 9 renders per link set off the scraper alerts (2026-12-03)."""
+    req = httpx.Request("POST", "http://scraper/fetch-html")
+    download = httpx.HTTPStatusError("bad gateway", request=req, response=httpx.Response(
+        502, request=req, text='{"detail":"Playwright fetch failed: Page.goto: Download is starting"}'))
+    flaky = httpx.HTTPStatusError("bad gateway", request=req, response=httpx.Response(502, request=req, text="Timeout 15000ms exceeded"))
+    assert not _is_retryable(download) and scraper_client.is_download(download)
+    assert _is_retryable(flaky) and not scraper_client.is_download(flaky)
+    assert not scraper_client.is_download(RuntimeError("Download is starting"))
+
+
+async def test_fetch_raw_bytes_can_keep_what_a_page_downloads(monkeypatch):
+    _set_services(monkeypatch, primary=("http://p", "k"))
+    sent = []
+
+    async def fake_post_to(service_url, api_key, path, payload, timeout_s):
+        sent.append((path, payload["via"]))
+        return {"body": "", "body_base64": "JVBERi0=", "content_type": "application/pdf"}
+
+    monkeypatch.setattr(scraper_client, "_post_to", fake_post_to)
+    assert await scraper_client.fetch_raw_bytes("https://site/file", via="page") == b"%PDF-"
+    assert await scraper_client.fetch_raw_bytes("https://site/file") == b"%PDF-"
+    assert sent == [("/fetch-raw", "page"), ("/fetch-raw", "request")]
 
 
 async def test_a_dead_nurse_link_does_not_fail_the_roster(monkeypatch):

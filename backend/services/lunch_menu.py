@@ -16,12 +16,14 @@ import re
 import time
 from datetime import date, datetime
 from html import unescape
+from typing import Literal, cast
 from urllib.parse import quote, unquote, urljoin, urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
 import pdfplumber
 from anthropic import AsyncAnthropic
+from anthropic.types import ContentBlockParam, ToolParam
 from bs4 import BeautifulSoup
 
 import observability
@@ -405,7 +407,8 @@ async def _discover_embedded_menus(page_url: str, html: str) -> list[dict]:
                 resp.raise_for_status()
                 with pdfplumber.open(io.BytesIO(resp.content)) as pdf:
                     first_page = pdf.pages[0].extract_text() or ""
-            except Exception:  # noqa: BLE001 - one bad embed shouldn't hide the others
+            except Exception as exc:  # noqa: BLE001 - one bad embed shouldn't hide the others
+                logger.info("menu embed %s unreadable: %s", src, type(exc).__name__)
                 continue
             found += _classify_menu_heading(first_page, src)
     return found
@@ -497,10 +500,10 @@ def _classify_menu_table(html: str, school_type: str) -> list[dict]:
     """Menus laid out as a month/breakfast/lunch table of Drive links. Only
     the K-8 file is kept: the PreK one is a near-copy."""
     soup = BeautifulSoup(html, "html.parser")
-    heading = next((h for h in soup.find_all(["h3", "h4"]) if _SCHOOL_YEAR_RE.match(h.get_text())), None)
-    if heading is None:
+    year_match = next((m for h in soup.find_all(["h3", "h4"]) if (m := _SCHOOL_YEAR_RE.match(h.get_text()))), None)
+    if year_match is None:
         return []
-    start_year = int(_SCHOOL_YEAR_RE.match(heading.get_text()).group(1))
+    start_year = int(year_match.group(1))
     found = []
     for row in soup.find_all("tr"):
         cells = row.find_all("td")
@@ -511,8 +514,9 @@ def _classify_menu_table(html: str, school_type: str) -> list[dict]:
         year = start_year if month_idx >= 6 else start_year + 1  # school year runs Jul-Jun
         for meal, cell in (("breakfast", cells[1]), ("lunch", cells[2])):
             link = next((a for a in cell.find_all("a", href=_K8_LINK_RE) if re.fullmatch(r"K\s*-\s*8", a.get_text(strip=True), re.IGNORECASE)), None)
-            if link:
-                file_id = _K8_LINK_RE.search(link["href"]).group(1)
+            link_match = _K8_LINK_RE.search(str(link["href"])) if link else None
+            if link_match:
+                file_id = link_match.group(1)
                 found.append(
                     {
                         "school_type": school_type,
@@ -574,7 +578,16 @@ async def _discover_myschoolplate_menus(menu_page_url: str) -> list[dict]:
                 found[key] = quote(unescape(href), safe=":/")
     entries = []
     for (school_type, meal_type), url in found.items():
-        period = await _myschoolplate_pdf_period(url)
+        try:
+            period = await _myschoolplate_pdf_period(url)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in (404, 410):
+                raise
+            # A link to a file that isn't there (Willingboro's "Elementary
+            # Breakfast", December 2026) failed the whole scan before any
+            # menu was read. The scan reports it as a dead link instead.
+            entries.append({"school_type": school_type, "meal_type": meal_type, "period_label": None, "pdf_url": url, "dead": True})
+            continue
         if period:
             month, year = period.split()
             entries.append({"school_type": school_type, "meal_type": meal_type, "period_label": period, "pdf_url": f"{url}#{month}-{year}"})
@@ -596,7 +609,7 @@ def _classify_loose_menu_links(urls: set[str], school_types: list[str], schools:
         if not c:
             continue
         school = menu_filenames.named_school(c["stem"], schools) if schools else None
-        if school and school.get("school_type") and sum(1 for s in schools if s.get("school_type") == school["school_type"]) > 1:
+        if school and school.get("school_type") and sum(1 for s in schools or [] if s.get("school_type") == school["school_type"]) > 1:
             key = ("school", school["id"], c["meal_type"])
             types = [school["school_type"]]
         elif c["bands"]:
@@ -628,7 +641,8 @@ async def discover_current_menus(menu_page_url: str, school_types: list[str] | N
     e.g. {"school_type": "elementary", "meal_type": "lunch",
     "period_label": "September 2026", "pdf_url": "..."}. A file named for one
     school of several (`schools`: dicts with id, name, short_name, school_type)
-    comes back with that school's `school_id` instead.
+    comes back with that school's `school_id` instead. A linked file that
+    answers 404/410 where discovery has to open it comes back `dead: True`.
 
     `school_types` is the district's school types, for a district whose menu
     PDFs carry no grade band (Eastern: one high school; Evesham: one
@@ -737,7 +751,7 @@ _MENU_TOOL = {
 }
 
 
-def _sniff_image_type(data: bytes) -> str | None:
+def _sniff_image_type(data: bytes) -> Literal["image/jpeg", "image/png", "image/webp"] | None:
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -892,7 +906,7 @@ async def _read_menu_file(pdf_url: str, content: bytes, prompt: str) -> list[dic
     # Some schools post a month's menu as a picture rather than a PDF
     # (Somerdale Park's October JPGs); sniffed from bytes, never the URL.
     image_type = _sniff_image_type(content)
-    file_block = (
+    file_block: ContentBlockParam = (
         {"type": "image", "source": {"type": "base64", "media_type": image_type, "data": pdf_b64}}
         if image_type
         else {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": pdf_b64}}
@@ -904,7 +918,7 @@ async def _read_menu_file(pdf_url: str, content: bytes, prompt: str) -> list[dic
         model=MODEL,
         max_tokens=4096,
         **haiku.CALL_KWARGS,
-        tools=[_MENU_TOOL],
+        tools=[cast(ToolParam, _MENU_TOOL)],
         tool_choice={"type": "tool", "name": "record_menu"},
         messages=[{"role": "user", "content": [file_block, {"type": "text", "text": prompt}]}],
     )

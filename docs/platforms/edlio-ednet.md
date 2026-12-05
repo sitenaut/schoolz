@@ -60,9 +60,9 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     is replaced, so `documents.scan` renders the district home page, matches the
     link text (`letter_day_schedule`), and attaches it to every elementary
     school (`discover_district_letter_days`, cached 6h; only what a run found
-    stays current). Linked, not parsed: the rotation machinery is digit-only
-    ("Day N"; `StudentSpecial.rotation_day` is an integer), same gap as
-    Hillside and Harrington.
+    stays current). Linked, not parsed: lettered days are read only from
+    calendar feed titles (`services/rotation_day.py`), not from a PDF grid,
+    same gap as Hillside.
   - **Lunch**: SchoolCafé `MedfordTownshipSDNutriServeMETZ`; "6th" now
     normalizes to "sixth" so Haines matches (7/7).
   - **Hours** come from one District "School Hours" page in three groups
@@ -76,9 +76,9 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
   - **One website for both schools**: both School rows carry the district URL,
     so every per-school scan reads the same pages. `school_info.scan` can't
     parse that footer (it lists both schools' addresses, `_parse_edlio_footer`
-    wants one) and warns every run; address, phone and hours are typed into
-    the seed, and `ensure_location` still geocodes them for weather. Disable
-    those two jobs if the warning is noise. No logo is found either.
+    wants one); since the schools share a `website_url` it only fills blanks
+    and doesn't warn. Address, phone and hours are typed into
+    the seed, and `ensure_location` still geocodes them for weather. No logo is found either.
   - **Calendar**: Edlio's iCal servlet, `/servlet/ICalServlet?id=0` (not
     `/apps/events/ical/` like Medford Township). One district feed, ~80 items.
   - **Pages are client-rendered**: `/apps/pages/...` content only exists after
@@ -109,7 +109,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     with the sibling school in the title. `staff_roster_scan` drops those
     (`drop_sibling_school_staff`) for schools sharing a `website_url`.
   - **NJ DOE contacts**: the state CSV is kept at `backend/seed/njdoe/` and
-    `scripts/import_njdoe_contacts.py` copies a state principal email onto the
+    `backend/scripts/import_njdoe_contacts.py` copies a state principal email onto the
     matching roster principal only when it contains the person's surname. Only
     one real email (the principal's) was obtainable this way.
   - **Absence** is prompt #2 on each school's main number, voicemail from
@@ -138,8 +138,8 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
   - **Gaps**: bell times (the Mary Bray schedule is a Google Sheet that needs a
     sign-in; none published for Kershaw), absence method (Red Rover is the
     staff tool; nothing public for parents), no newsletters, no logos,
-    transportation. Kershaw's footer prints its ZIP as `8059`, which
-    `school_info.scan` writes back over the seed's `08059`.
+    transportation. Kershaw's footer prints its ZIP as `8059`;
+    `school_info.scan` restores the leading zero (`restore_zip_zero`).
 
 - **Runnemede Public School District** (3 schools: Bingham and Downing PreK/K-3,
   Volz PreK-8 tracked as `middle`; one Educational Networks / SchoolSitePro site,
@@ -154,15 +154,17 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     its menu carries Handbooks / Pre-K Handbook / a bell-schedule link that the
     root nav lacks. `school_documents.discover_from_website` and
     `staff_roster._fetch_ednet_roster` therefore resolve links/`/apps/staff/`
-    against the origin when the URL has a query. `school_info.scan` warns each
-    run (no school footer); address/phone/hours are typed in from the district
+    against the origin when the URL has a query. `school_info.scan` finds no
+    school footer (it warns for Volz; Bingham and Downing share a URL, so it
+    only fills blanks there); address/phone/hours are typed in from the district
     Contact page, and the scan still geocodes.
   - **Roster is district-wide** (`/apps/staff/`, ~128 people, titles only, no
     emails), so every school shows everyone. Each school also has its own
     hand-typed "<School> - Staff Directories" page (`uREC_ID=622246/7/8`,
     server-rendered, same `.staff-categoryStaffMember` markup) linked from
     Parent Resources / Teachers & Staff Websites, *not* from the school menu.
-    Per-school rosters would need a `staff_directory_url` field - not built.
+    Per-school rosters would need `staff_directory_url` to read this markup
+    (it reads documents, JSON feeds and Finalsite directories) - not built.
   - **Calendars**: `/servlet/ICalServlet?id=0` is only a stock US-holiday feed
     (Tax Day, Cinco de Mayo) - **not wired**. The detailed calendars are
     **embedded Google Calendars** (`iframe src=...calendar/embed?src=<id>`): one
@@ -189,7 +191,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     titles detached from their blocks - tell delay / early / full day apart by
     the times): `bell_periods` regular, early_dismissal, delayed_opening
     (delay starts 9:15). Bingham/Downing publish no period table.
-  - **Before & after care** (`School.sacc`): one district PDF on
+  - **Before & after care** (the seed's `sacc` block, a `SaccProgram` row): one district PDF on
     `/apps/pages/index.jsp?uREC_ID=619032` (file name changes yearly - the page
     is tracked as `handbook_url`). Hours differ by school (Volz AM ends 7:45),
     entrances differ, one district phone, fees and late-pickup charges. Fees go
@@ -226,7 +228,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     there as "Woodbury High School" and still matches (4/4).
   - **Athletics**: the Colonial Conference link is now an Arbiter shell. The real
     ArbiterLive link is only inside the athletics page body; stored as
-    `arbiterlive.com/School/Calendar/<id>` because `/School/<id>` isn't recognized.
+    `arbiterlive.com/School/Calendar/<id>` (the bare `/School/<id>` is now read too).
   - A plain GET of a school subdomain once returned a sibling school's page;
     retry before trusting it.
 
@@ -254,7 +256,7 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 - Each school can be its own host (`school1.winslow-schools.com`, `gloucester.ccts.org`) with its own `/servlet/ICalServlet?id=0`; some schools have none (Winslow Schools 2 and 3). A district feed can carry one school level's rotation ("SPECIAL AREA ROTATION DAY N") for every school: skip it there with `skip_title_prefixes`.
 - An `/apps/pages/index.jsp?uREC_ID=<n>&type=d` page is server-rendered, but its content sits in `#pageContentWrapper`, not Edlio's `#content_main` (an earlier note here said it needed JavaScript; it doesn't). `transportation._discover` tells the two apart by that container and reads Educational Networks with `parse_department_page`; the department's left menu (`#pageAsideWrapper`) links a Staff page (`.staff-categoryStaffMember` table rows with emails, or photo cards without) and a Regulations page.
 - A district calendar PDF with two list columns between two grid columns (CCTS's `District_Calendar.pdf`) defeats `layout_text_by_month`, and the whole-page read can move a right-column entry into the left-column month. Check its closures against the page.
-- `school_info.scan` reads no ednet footer, so address and phone stay typed in the seed (warns `school_info_missing_fields` every run).
+- `school_info.scan` reads an ednet footer only when its `.enf-address` links `/apps/maps` (`_parse_edlio_footer`); these don't, so address and phone stay typed in the seed (warns `school_info_missing_fields` every run).
 
 ## Delanco (found onboarding)
 
@@ -279,3 +281,23 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
 - A newsletter page can link Smore issues only through SchoolMessenger tracker URLs that 302 to `app.smore.com/n/<code>`, beside an empty leftover anchor holding an old literal Smore href: `smore_archive` would pick the stale one (Mantua's Sewell).
 - `/apps/staff/` can be filtered with `?excludeStaffCatREC_IDs=` (JMT hides Pre-K categories); the plain path lists everyone.
 - A school's Attendance page can be an older letter contradicting the dated handbook; prefer the handbook.
+
+## Hudson County (Weehawken, North Bergen, West New York, Union City, Jersey City)
+
+- **Four calendar shapes, one platform.** The district feed is always `www/apps/events/ical/?id=0`; what the school hosts' feeds are differs by district, so compare UIDs and titles before wiring:
+  - Weehawken: every school host's feed repeats the district feed, with the building as a title prefix ("DWS ", "TRS ", "WHS "). Wire the district feed once with `school_title_prefixes`.
+  - North Bergen: each school host's `id=0` is a level-filtered copy (own UIDs, no prefixes): the elementary hosts drop the high school's events, the junior high drops the "PreK-6 Only" ones. The district feed is wired with `skip_title_prefixes` for level-only titles and each school host with `school_slug`, because `school_types_from_title` reads "PreK-6" as including middle (grade 6 overlaps 6-8), wrong for a 7-8 junior high.
+  - West New York: `www ?id=1..9` are the buildings' own hand-kept calendars (the same events as each host's `id=0`, UIDs differing only by host; ids past the last school repeat id 0). They restate the district's closures in other words ("SCHOOL CLOSED", "No School-Election Day", "1:27 DISMISSAL"), which the same-day, same-title check can't subtract, so each is trimmed with `skip_title_prefixes`. Map ids to buildings by matching a school homepage's event `REC_ID`s to feed UIDs; `X-WR-CALNAME` can keep a school's old name.
+  - Union City: every `www` id and every host's `id=0/1` is a verbatim copy of the district feed. Wire `id=0` once.
+  - Jersey City: each host's `id=0` is the school's own hand-kept calendar (`www ?id=N` mirrors it), but most are empty apart from one district event pushed to every calendar (a 2025-12-09 "Caucus Meeting"): a feed whose only event is that is empty. Busy ones restate closures in their own words, sometimes as timed events or stretched RRULEs ("Thanksgiving Holiday - No School" Thursday to Sunday), and one carried staff birthdays as yearly RRULEs ("Happy Birthday Ms. ..."): skip those so staff names stay out.
+- Weehawken's feed carries yearly stock observances (Groundhog Day, Leif Erikson Day) as RRULEs that the scan expands; `skip_title_prefixes` drops them.
+- Newer templates wrap page content in `<main id="content_main">` (not `#pageContentWrapper`): unscoped, a bell-schedule page that is an HTML table stored every Google Doc, Form and HIB PDF in the dropdown nav as a bell schedule.
+- A nav dropdown's own toggle can be a same-text link with `href="javascript:;"` ahead of the real one ("Staff Directory", "Schools").
+- One district handbooks page can list every building's handbook, told apart only by link text ("NBHS Student Handbook", "NJSJHS Handbook"); the documents scan now titles each by its link text and narrows handbooks to the school's own, like bell schedules.
+- Lunch: North Bergen and West New York are on Health-e Pro (site list at `menus.healthepro.com/api/organizations/<org>/sites/list`, one site per building); Union City and Hoboken on Nutrislice; Weehawken on FD MealPlanner (location ids need the browser lookup). A Nutrislice slug can keep a school's old name (Union City's `jose-marti-freshman-academy`).
+- Hudson's league genie links (`hcial.org/public/genie/...`) redirect to Arbiter's marketing page; the real ArbiterLive link is on the district Athletic Department page or found by ArbiterLive search. Elementary ArbiterLive entities found by a school's own name (search "Albio", "Number Five", "Menendez") hold no games.
+- A district "School Directory" page (North Bergen `uREC_ID=1211874`) can list every school's attendance line.
+- Jersey City's hosts link the footer address to `/apps/maps/` (trailing slash; now read), and their first header image is the template's 404 `/pics/falcons.png` (a new logo is now stored only if it loads). ArbiterLive finds Jersey City schools only by building name ("Conwell", "Wakeman"), and middle schools sometimes only by the NJ DOE name ("MIDDLE SCHOOL # 4").
+- A school's bell app can hold a placeholder or partial table (two "Schedule 1" tables with periods 1-2; a PreK-2 morning only): seed only one that runs to dismissal. High-school half-day tables drop periods rather than renumber (1, 2, 3, 8).
+- Jersey City's district hours and absence rule live only in the Code of Conduct (a Drive PDF): PreK-8 8:30-2:45, call the school the morning of an absence. Its lunch is one district PDF a month whose name is opaque (the month is only in the link text), so nothing reads it.
+- Middlesex (2026-11): Cranbury's feed carries a six-day letter cycle as all-day "Day A".."Day F" events (read by `rotation_day`); Milltown's district `www` feed was abandoned in 2021-22 while each school host's `id=0` feed is live (titles can start with a space). FD MealPlanner white-label pages (`<district>.fdmealplanner.com/MENUS`) link `www.fdmealplanner.com/#menu/mp/<shortname>`; location ids appear only after picking the org in a browser.

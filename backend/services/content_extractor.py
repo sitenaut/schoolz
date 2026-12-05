@@ -18,11 +18,14 @@ import logging
 import os
 import re
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import httpx
 from anthropic import AsyncAnthropic
+from anthropic.types import ContentBlockParam, ToolParam
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,7 +46,7 @@ from services import haiku
 from services.class_years import grad_years_in_title, grades_to_grad_years
 from services.links import unwrap_redirect
 from services.public_url import PUBLIC_ONLY
-from services.school_status import is_status_title, same_status_fact
+from services.school_status import break_name, day_kind, is_break_only, is_status_title, same_status_fact
 from services.tool_output import object_list, recover_spilled_input
 
 logger = logging.getLogger(__name__)
@@ -193,15 +196,15 @@ _MAX_IMAGE_BYTES = 4_500_000  # the API rejects images over 5MB
 _MAX_IMAGE_EDGE = 1568  # what the API downsamples to anyway; re-encoding to it keeps flyers under the byte cap
 
 
-def _count_items_per_block_position(items: list[dict]) -> dict[int, int]:
-    counts: dict[int, int] = {}
+def _count_items_per_block_position(items: list[dict]) -> dict[int | None, int]:
+    counts: dict[int | None, int] = {}
     for item in items:
         pos = item.get("source_block_position")
         counts[pos] = counts.get(pos, 0) + 1
     return counts
 
 
-def fallback_link_for_item(item: dict, source_block, items_per_position: dict[int, int]) -> str | None:
+def fallback_link_for_item(item: dict, source_block, items_per_position: dict[int | None, int]) -> str | None:
     """The block's own link_url, but only when it can't be ambiguous - i.e.
     that block produced exactly one item this call. A multi-item block
     (several unrelated dated lines, one passing link mention) fed its
@@ -261,6 +264,13 @@ def _prepare_image(data: bytes) -> tuple[bytes, str] | None:
 # doesn't read as a format problem; (2) route the fetch through the
 # scraper's fetch_raw (real browser fingerprint) the way other
 # bot-blocked downloads already do, rather than a bare httpx.get() here.
+# A flyer read is asked to transcribe every word, and a dense one (a
+# Givebacks fundraiser page, 2026-12-02) ran past 1024 output tokens and was
+# cut off mid-text (schoolz-ops#7). Only tokens produced are billed, so a
+# higher cap costs more only on the flyers that need it.
+_TRANSCRIBE_MAX_TOKENS = 4096
+
+
 async def _vision_extract(client: AsyncAnthropic, image_url: str, image_bytes: bytes | None = None, job_kind: str = "smore.scan") -> str | None:
     """`image_bytes`, when given, skips the httpx fetch entirely and is
     used as-is - for a caller that already has the bytes in hand (a
@@ -286,13 +296,13 @@ async def _vision_extract(client: AsyncAnthropic, image_url: str, image_bytes: b
         _llm_started = time.perf_counter()
         response = await client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=_TRANSCRIBE_MAX_TOKENS,
             **haiku.CALL_KWARGS,
             messages=[
                 {
                     "role": "user",
                     "content": [
-                        {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}},
+                        cast(ContentBlockParam, {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_b64}}),
                         {
                             "type": "text",
                             "text": "Transcribe all text in this image verbatim, and describe any dates, "
@@ -328,7 +338,7 @@ async def _document_extract(client: AsyncAnthropic, pdf_url: str, job_kind: str 
         _llm_started = time.perf_counter()
         response = await client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=_TRANSCRIBE_MAX_TOKENS,
             **haiku.CALL_KWARGS,
             messages=[
                 {
@@ -554,6 +564,67 @@ def _title_dedup_key(title: str) -> str:
     return " ".join(_fold_ordinal_word(w) for w in normalize_name(title).split(" "))
 
 
+# How far from a newsletter's "Winter Break" the calendar's own may sit and
+# still be the break it means.
+_SAME_BREAK_DAYS = 120
+
+
+async def _calendar_says(db: AsyncSession, district_id: str, title: str, start_date: datetime | None, school_type: str | None) -> str | None:
+    """What the district's own calendar already holds about a day a school's
+    newsletter reports as closed, early or delayed. The calendar is the
+    authority on the school day; the newsletter retells it, timed and worded
+    its own way, so the exact-start match below never saw the two as one.
+
+    "duplicate": a calendar row of the same kind covers that day for this
+    school (an elementary's "Parent-Teacher Conferences (Early Dismissal
+    1:00 PM)" at 1 PM against the calendar's all-day, four-day "STUDENT EARLY
+    DISMISSAL (PRESCHOOL-8)"). Stored anyway it became a second row with no
+    school types, and gave both high schools an early dismissal they don't have.
+    "other_schools": the calendar's row is for other school types, so this
+    stays the reporting school's own item.
+    "contradicted": a break named only by its name ("Winter Break", read off
+    a calendar image as Dec 1-8) that the calendar puts on other dates. It
+    closed every school's card for days that are school days.
+    """
+    kind = day_kind(title)
+    if not kind or start_date is None:
+        return None
+    day = start_date.astimezone(_DEFAULT_TZ).date()
+    span = timedelta(days=_SAME_BREAK_DAYS)
+    rows = (
+        await db.execute(
+            select(SchoolContentItem).where(
+                SchoolContentItem.scope == "district",
+                SchoolContentItem.district_id == district_id,
+                SchoolContentItem.source != "newsletter",
+                SchoolContentItem.is_current.is_(True),
+                SchoolContentItem.start_date >= start_date - span,
+                SchoolContentItem.start_date <= start_date + span,
+            )
+        )
+    ).scalars().all()
+    verdict = None
+    for row in rows:
+        if day_kind(row.title) != kind:
+            continue
+        if row.start_date is None:
+            continue
+        first = row.start_date.astimezone(_DEFAULT_TZ).date()
+        last = first
+        if row.end_date:
+            last = max(first, row.end_date.astimezone(_DEFAULT_TZ).date() - timedelta(days=1 if row.is_all_day else 0))
+        if first <= day <= last:
+            if not row.applies_to_school_types or not school_type or school_type in row.applies_to_school_types:
+                return "duplicate"
+            verdict = "other_schools"
+    if verdict:
+        return verdict
+    name = break_name(title)
+    if name and is_break_only(title) and any(break_name(r.title) == name and day_kind(r.title) == "closed" for r in rows):
+        return "contradicted"
+    return None
+
+
 def _status_category(title: str, category: str, start_date: datetime | None) -> str:
     """A dated closure/half-day filed as a "reminder" never reaches /calendar
     (events, deadlines, initiatives and marking periods only) - Haiku 5.5
@@ -676,7 +747,7 @@ async def extract_from_newsletter(
     newsletter: SmoreNewsletter,
     new_blocks: list[SmoreBlock],
     job_kind: str = "smore.scan",
-    retry_blocks: list[SmoreBlock] = (),
+    retry_blocks: Sequence[SmoreBlock] = (),
 ) -> str:
     """`retry_blocks` are earlier blocks still pending vision extraction
     (`pending_vision_retries`). Each gets another read; only the ones that
@@ -695,7 +766,7 @@ async def extract_from_newsletter(
         if not block.pending_vision_extraction:
             continue
         if block.block_type == "image":
-            text = await _vision_extract(client, block.image_url, job_kind=job_kind)
+            text = await _vision_extract(client, block.image_url or "", job_kind=job_kind)
         elif block.block_type == "link" and block.link_url and block.link_url.lower().endswith(".pdf"):
             text = await _document_extract(client, block.link_url, job_kind=job_kind)
         else:
@@ -790,7 +861,7 @@ async def extract_from_newsletter(
             max_tokens=8192,
             **haiku.CALL_KWARGS,
             system=_SYSTEM_PROMPT,
-            tools=[_EXTRACTION_TOOL],
+            tools=[cast(ToolParam, _EXTRACTION_TOOL)],
             tool_choice={"type": "tool", "name": "record_extraction"},
             messages=[{"role": "user", "content": "\n".join(corpus_lines) + current_items_context}],
         )
@@ -826,7 +897,7 @@ async def extract_from_newsletter(
         if isinstance(data.get("summary"), str) and data["summary"].strip():
             summaries.append(data["summary"].strip())
 
-        block_by_position = {b.position: b for b in chunk}
+        block_by_position: dict[int | None, SmoreBlock] = {b.position: b for b in chunk}
         items, dropped = object_list(data.get("items"))
         if dropped:
             record_parse_issue("smore.scan", "unexpected_format", newsletter_id=newsletter.id, sample=str(dropped)[:200])
@@ -961,6 +1032,14 @@ async def extract_from_newsletter(
                 # means the dedup check just below always gets a chance to
                 # collapse it into the one existing district row.
                 scope = "district"
+                said = await _calendar_says(db, district_id, item["title"], item_start_date, school.school_type if school else None)
+                if said in ("duplicate", "contradicted"):
+                    if said == "contradicted":
+                        record_parse_issue("smore.scan", "unexpected_format", newsletter_id=newsletter.id, sample=f"break dates differ from the district calendar: {item['title'][:120]} {item_start_date:%Y-%m-%d}")
+                    skipped_dupes += 1
+                    continue
+                if said == "other_schools":
+                    scope = "school"
             item["category"] = _status_category(item["title"], item["category"], item_start_date)
             item_school_id = school_id
             item_district_id = None

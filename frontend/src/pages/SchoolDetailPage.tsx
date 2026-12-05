@@ -369,6 +369,7 @@ export function SchoolDetailPage() {
           <Trans
             i18nKey="Lunch from the district's <menu>monthly menu</menu>. <month>Whole month</month>"
             components={{
+              // eslint-disable-next-line jsx-a11y-x/anchor-has-content -- Trans puts the link text in
               menu: <a href={today.lunch.source_pdf_url} target="_blank" rel="noreferrer" />,
               month: <Link to={`/lunch?school=${s.slug}`} />,
             }}

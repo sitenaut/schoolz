@@ -64,6 +64,9 @@ describe("isStatusItem", () => {
     expect(isStatusItem("Teacher In Service")).toBe(true);
     expect(isStatusItem("Early Dismissal")).toBe(true);
     expect(isStatusItem("2 Hour Delay")).toBe(true);
+    // Bayonne's half days.
+    expect(isStatusItem("Abbreviated Session - Parent Conferences")).toBe(true);
+    expect(isStatusItem("Pre-K - 8 ONLY Abbreviated Schedule")).toBe(true);
   });
   it("does not flag ordinary events", () => {
     expect(isStatusItem("Board of Education Meeting")).toBe(false);
@@ -79,7 +82,7 @@ describe("isRotationItem", () => {
   });
 
   it("matches lettered days, however the feed spells them", () => {
-    for (const t of ["Day C", "DAY C", "C Day", "C  Day", "C-Day", "DAY E (Snow Day)"]) expect(isRotationItem(t)).toBe(true);
+    for (const t of ["Day C", "DAY C", "C Day", "C  Day", "C-Day", "DAY E (Snow Day)", '"A" Day', '"B"Day']) expect(isRotationItem(t)).toBe(true);
   });
 
   it("does not take a sentence or a lowercase letter for a rotation day", () => {
@@ -154,6 +157,8 @@ describe("dayStatusOf", () => {
     expect(dayStatusOf(["EARLY DISMISSAL - Staff In-Service"])).toBe("half");
     expect(dayStatusOf(["Early Dismissal - Parent/Teacher Conferences"])).toBe("half");
     expect(dayStatusOf(["4 Hour Day for Students"])).toBe("half");
+    expect(dayStatusOf(["4 Hour Session"])).toBe("half");
+    expect(dayStatusOf(["Singles Session - All Students"])).toBe("half");
     expect(dayStatusOf(["ECC Back to School Night/Reduced Day"])).toBe("half");
     expect(dayStatusOf(["Early Dismissl - Last Day of School for Students"])).toBe("half");
     expect(dayStatusOf(["K-12 Early Dismissal (Half Day Preschool Closed)"])).toBe("half");
@@ -225,7 +230,7 @@ describe("saysClosed", () => {
   });
 
   it("closes the day for a title that is only the break's name, not an edge of it", () => {
-    for (const t of ["Winter Recess", "SPRING BREAK", "Chews Spring Break", "Thanksgiving Recess (SC)", "Spring Break April 15-22", "NJEA Convention", "District: Winter Break", "Teacher Inservice - Students Off"]) {
+    for (const t of ["Winter Recess", "SPRING BREAK", "Chews Spring Break", "Thanksgiving Recess (SC)", "Spring Break April 15-22", "NJEA Convention", "District: Winter Break", "Teacher Inservice - Students Off", "Staff Only - PD"]) {
       expect(saysClosed(t)).toBe(true);
     }
     for (const t of [

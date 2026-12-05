@@ -22,16 +22,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
-from .base import RawEvent, Source
+from .base import RawEvent, Source, listed_through
 
 logger = logging.getLogger(__name__)
 
 _BASE = "https://events.camdencountylibrary.org"
+_ET = ZoneInfo("America/New_York")
 _NON_BRANCH_LOCATIONS = {"virtual", "off site", "system wide"}
 _PAGE_SIZE = 50
 # Seconds slept before every branch after the first in a run. The branches are
@@ -84,6 +86,7 @@ class CCLSSource(Source):
         self.timeout = timeout
 
     async def fetch(self) -> list[RawEvent]:
+        self.listed_until = None
         if self.pause_before:
             await asyncio.sleep(self.pause_before)
         async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -96,7 +99,10 @@ class CCLSSource(Source):
                 )
                 return []
 
-            today = date.today()
+            # Eastern, not the machine's date: on Fly (UTC) an evening run's
+            # date is already tomorrow's, and a window that might start after
+            # tonight's events can't vouch for their absence.
+            today = datetime.now(_ET).date()
             window_end = today + timedelta(days=self.days_ahead)
             url: str | None = f"{_BASE}/jsonapi/node/event"
             params: dict[str, Any] | None = {
@@ -129,6 +135,9 @@ class CCLSSource(Source):
 
                 url = (payload.get("links", {}).get("next") or {}).get("href")
 
+            if not url:
+                # Paged to the end rather than stopped by max_pages.
+                self.listed_until = listed_through(window_end)
             return out
 
     def _to_event(self, entry: dict) -> RawEvent | None:

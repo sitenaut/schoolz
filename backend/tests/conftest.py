@@ -11,6 +11,7 @@ os.environ.setdefault("AUDIT_CACHE_TTL_S", "0")
 os.environ.setdefault("RESOURCE_CATEGORIES_CACHE_TTL_S", "0")
 os.environ.setdefault("LOCAL_EVENTS_CACHE_TTL_S", "0")
 os.environ.setdefault("BUDGETS_CACHE_TTL_S", "0")
+os.environ.setdefault("PUBLIC_LISTS_CACHE_TTL_S", "0")
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -62,6 +63,16 @@ def _no_real_geocoding(monkeypatch):
     Nominatim. A test of locate.py raises the budget and mocks _lookup."""
     from local_events import locate
     monkeypatch.setattr(locate, "MAX_LOOKUPS", 0)
+
+
+@pytest.fixture(autouse=True)
+def _no_remembered_scraper():
+    """Which scraper last answered a site is remembered per process
+    (local_events/sources/scraper.py); a test must not inherit another's."""
+    from local_events.sources import scraper
+    scraper._LAST_GOOD.clear()
+    yield
+    scraper._LAST_GOOD.clear()
 
 
 @pytest.fixture(autouse=True)

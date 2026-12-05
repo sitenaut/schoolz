@@ -46,6 +46,11 @@ def test_classify_day_precedence_and_labels():
     # Delran's and Cinnaminson's wording.
     assert classify_day(["PCPEP - K-8 Single Session"])[0] == "early_dismissal"
     assert classify_day(["Staff Development Day - No Students"])[0] == "closed"
+    # Bayonne's half days.
+    assert classify_day(["Abbreviated Session - Parent Conferences"])[0] == "early_dismissal"
+    assert classify_day(["Pre-K - 8 ONLY Abbreviated Schedule"])[0] == "early_dismissal"
+    # Kearny's: a staff-only day has no students.
+    assert classify_day(["Staff Only - PD"])[0] == "closed"
     assert classify_day(["K-5 Single Session - Parent Conferences"])[0] == "early_dismissal"
     # Edgewater Park's.
     assert classify_day(["4 Hour Day for Students"])[0] == "early_dismissal"
@@ -390,3 +395,23 @@ def test_a_title_that_says_only_applies_to_the_schools_it_names():
     assert school_types_from_title("Memorial Day Schools Closed", pitman) is None
     assert school_types_from_title("Early Dismissal - PES, Memorial and Jr./Sr. High only", pitman) is None
     assert school_types_from_title("Early Dismissal Middle School Only") == ["middle"]
+
+
+def test_a_closing_parenthetical_of_school_names_narrows_like_only():
+    from services.district_calendar import school_types_from_title
+
+    carteret = [
+        ("Carteret High School", "Carteret High", "high"),
+        ("Carteret Junior High School", "Carteret Junior High", "middle"),
+        ("Carteret Middle School", "Carteret Middle", "middle"),
+        ("Nathan Hale Elementary School", "Nathan Hale", "elementary"),
+        ("Columbus Elementary School", "Columbus", "elementary"),
+    ]
+    assert school_types_from_title("Early Dismissal - Parent/Teacher Meetings (High School)", carteret) == ["high"]
+    assert school_types_from_title("Early Dismissal - Parent/Teacher Meetings (Junior High School)", carteret) == ["middle"]
+    assert school_types_from_title("Early Dismissal - Parent/Teacher Meetings (Elementary)", carteret) == ["elementary"]
+    assert school_types_from_title("Back to School Night (Nathan Hale)", carteret) == ["elementary"]
+    # Anything else inside, or every kind named: the whole district.
+    assert school_types_from_title("Schools Closed (Thanksgiving)", carteret) is None
+    assert school_types_from_title("Early Dismissal (High School graduation rehearsal)", carteret) is None
+    assert school_types_from_title("Early Dismissal (Elementary, Middle & High School)", carteret) is None

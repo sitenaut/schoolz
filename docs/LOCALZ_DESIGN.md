@@ -1,7 +1,46 @@
 # Localz — community resources for families in need (design)
 
-Partly built: NJ 211 and ChildCareNJ sources, public search, the
-on-device eligibility check and the provider portal (v1); the rest is design. Localz is a second "view" alongside
+**Status** (checked against the code; the sections below keep the design
+history):
+
+- **Built:** NJ 211 (job `resources.refresh`, daily, which also runs the
+  eligibility reader), ChildCareNJ (job `resources.childcarenj`, weekly) and
+  the federal programs adapter (job `resources.federal`, weekly: program
+  text into `federal_programs`, NJ grant recipients into
+  `federal_recipients` and the reviewers' "Possible missing providers");
+  public browse and search (`routers/resources.py`: categories, search,
+  types, nearby, by-ids, one listing), closest first measured on the device;
+  the on-device "What am I eligible for?" sheet and the encrypted account
+  save; the provider portal v1 with email (decisions, codes, the 90-day
+  `resources.provider_checkin`, the `email.outbox` job) and reviewers' Live
+  listings (edit, hide, delete); our own `localz` listings behind season
+  volunteer places; `search_resources` in the chatbot.
+- **Not built:** `program_rules`, `poverty_guidelines`, `resource_locations`
+  / `resource_service_at_location`, `resource_provenance`,
+  `resource_category_map`, `resource_search_tallies` (no search analytics at
+  all), `GET /resources/rules`, an income question, alerts,
+  `page_extract_sources` / `csv_sources` / `hsds_sources` /
+  `program_rule_watch`, anything that shows `federal_programs` text to
+  families, cross-source dedup, the 12/18-month freshness
+  thresholds, the "marked out of date, then taken down" policy that
+  `/localz/providers` and the request form state, any reader for a
+  provider's own website or feed (the choice is only a reviewer flag), a
+  `help` event category, and "hide Localz from my menu".
+- **Differs from the design below:** `backend/resources/` is one module per
+  source (`nj211.py`, `childcarenj.py`) plus `refresh.py`, not a
+  `sources/` / `normalizer.py` / `deduper.py` / `pipeline.py` / `prune.py`
+  layout, and Test fetch covers local events only. Quick exit lands on the
+  schoolz Today page, not another site. The landing page has no "Ask
+  privately" button (the site-wide chat button serves), and Help Now lists
+  211, 988, the NJ domestic violence hotline, the national text line and the
+  child abuse hotline. "Something wrong?" is a link to `/contact` on the home
+  page and each listing page, not a per-card link into
+  `community_submissions`. Cards show no "Last confirmed"; the listing page
+  shows the month and links to its source. "Ask to be listed" is on
+  `/localz/providers` only, not the Contact page. Posted dates are tagged
+  `community-help`.
+
+Localz is a second "view" alongside
 Gradez (`/gradez`): a lightweight app that helps people in South
 Jersey find food, housing, utility, health and family help without asking in
 public and without fighting state websites. Resources are ingested and kept
@@ -82,8 +121,10 @@ fresh by scheduled jobs, the same way `/local` events are
   so its page carries `noindex` (`ResourceDetailOut.indexable`).
 - **Schoolz nav:** the "Local" item becomes **Localz** and links to
   `/localz/`.
-- **Localz nav:** Schoolz (→ `/`, Today) · Events · Food · Housing & Bills ·
-  Health · Kids & Family · Money & Work. **Help Now** (211, 988, NJ domestic
+- **Localz nav:** schoolz (→ `/`, Today) · Find help (`/localz`) · Events ·
+  Food · English · Housing · Health · Family · Money (each category's
+  `navLabel` in `lib/localz.ts`); Legal & Safety and Everyday Needs are
+  tiles on the Localz home. **Help Now** (211, 988, NJ domestic
   violence hotline, child abuse hotline) is a persistent strip, not a tab.
   Legal help, immigrant services, transportation, seniors/disability and
   veterans start as sub-sections and get promoted if usage justifies it.
@@ -110,8 +151,11 @@ fresh by scheduled jobs, the same way `/local` events are
   families) gets none. The migration that seeds a volunteer place records
   the choice in `_CARD_LISTINGS` or `_NO_LISTING`, and
   `tests/test_migration_0145.py` fails for a place with neither.
-- **Quick exit** button on every page (Esc key too): `location.replace` to a
-  neutral site so Back doesn't return. **Document titles stay generic**
+- **Quick exit** button on every page but the provider pages (Esc key too):
+  `location.replace` to the schoolz Today page (`lib/localz.ts`,
+  `QUICK_EXIT_PATH`) so Back doesn't return. Not another site: phones opened
+  one in an app or a new tab, with Localz still open behind it.
+  **Document titles stay generic**
   ("Localz", not "Domestic violence help").
 
 ## Data model (HSDS-aligned)
@@ -134,6 +178,7 @@ service at several locations. Pipeline: `backend/resources/`
 (`nj211.py` adapter, `refresh.py`, `categories.py`); job
 `resources.refresh`; public API `routers/resources.py`
 (`GET /resources/categories`, `POST /resources/search`,
+`POST /resources/types`, `POST /resources/nearby`, `POST /resources/by-ids`,
 `GET /resources/{id}`).
 
 Planned tables (Alembic, additive):
@@ -197,11 +242,12 @@ worth a human look); zero results is a WARNING, not success.
 
 | Shape | Examples | Adapter | Notes |
 |---|---|---|---|
-| **NJ 211 search site** | `search.nj211.org` | `nj211_sources` (see "NJ 211 adapter") | **Best source by far** (~6,300 curated programs, Inform USA accredited). Scraped politely until there's usage to show them; then approach NJ 211 for a formal feed through the 211 National Data Platform, and swap this adapter for `hsds_sources`. If they say no, stop. |
+| **NJ 211 search site** | `search.nj211.org` | the `nj211` params of `resources.refresh` (see "NJ 211 adapter") | **Best source by far** (~6,300 curated programs, Inform USA accredited). Scraped politely until there's usage to show them; then approach NJ 211 for a formal feed through the 211 National Data Platform, and swap this adapter for `hsds_sources`. If they say no, stop. |
 | **HSDS feed / API** | NJ 211 via the NDP later; any HSDS publisher | `hsds_sources` | Same HSDS mapping as the NJ 211 adapter, so switching is a source change, not a model change. |
 | **Licensed directory** | findhelp | `hsds_sources` / CSV | Paid; offers API, CSV and widgets. Fallback if 211 says no. |
 | **Federal datasets** | HRSA health center sites (CSV), SAMHSA FindTreatment locator, USDA summer meal sites | `csv_sources`, `json_api_sources` | Public, structured, stable. Map to HSDS. |
-| **Child care providers** | ChildCareNJ.gov (state-regulated centers and registered family child care, with Grow NJ Kids ratings) | `childcarenj_sources` | **NJ 211 doesn't list individual daycares**, only the help around them (CCR&R subsidy/referral agencies, Early Head Start). See "ChildCareNJ adapter". data.nj.gov's "Licensed Child Care Centers" (`cru5-4rmm`) is from 2019: not usable. |
+| **Federal programs and their NJ recipients** | SAM.gov assistance listings (ALNs), USAspending awards and subawards | `resources.federal` (see "Federal programs adapter") | Program reference text and ids for `program_rules`; recipients become reviewer suggestions only. |
+| **Child care providers** | ChildCareNJ.gov (state-regulated centers and registered family child care, with Grow NJ Kids ratings) | the `childcarenj` params of `resources.childcarenj` | **NJ 211 doesn't list individual daycares**, only the help around them (CCR&R subsidy/referral agencies, Early Head Start). See "ChildCareNJ adapter". data.nj.gov's "Licensed Child Care Centers" (`cru5-4rmm`) is from 2019: not usable. |
 | **Food pantry locators** | Food Bank of South Jersey's zip locator, Plentiful directory | `listing_page_sources` / per-platform adapter | Hours change weekly; refresh daily. Check each platform's terms; prefer asking FBSJ for an export. foodbanksj.org's robots.txt refuses AI crawlers by name and AI training but allows the rest, and its firewall turns AI tools away: read it with plain code and schoolz's own User-Agent (`schoolz-localz/1.0`), never a model, and a few requests apart (the third page in a row got a 403). Its Events Calendar REST API answers that client; the Tribe adapter would need that User-Agent, since it sends a browser's. |
 | **Static government pages** | DCF Family Success Centers list, county Boards of Social Services, county Code Blue pages, DCA program pages | `page_extract_sources` (render → Claude extraction to HSDS) | Low volume, high value. Store the page hash; only re-extract on change. |
 | **Program rules** | SNAP/WIC/NJ FamilyCare income charts, LIHEAP/USF season dates, HHS poverty guidelines | `program_rule_watch` | **Never auto-applied.** The job hashes each source page; a change opens an admin review item ("NJ FamilyCare chart changed") and the admin enters the new table. Wrong thresholds tell people they don't qualify. |
@@ -335,6 +381,160 @@ against the live site.
   CCAP; special schedules (overnight, weekends, rotating shifts) are worth
   their own filter for parents who work shifts.
 
+### Federal programs adapter (SAM.gov assistance listings + USAspending)
+
+Job `resources.federal`, weekly (Wednesday 5:23 ET); `resources/federal.py`
+(client, normalization and `refresh_federal`, which writes only its own two
+tables, so the module sits outside the Localz listing-write semgrep rules),
+migration 0156.
+
+**What these sources are, and aren't.** A SAM.gov *assistance listing*
+(the old CFDA number, the ALN, e.g. `10.551` SNAP) describes a federal
+program: objective, who it's for, the agency, the website. It has no NJ
+places, hours or NJ income limits, so it never becomes a listing on its
+own. It's useful for two things:
+
+1. **A stable id and official text for the big programs**, for the
+   "Programs to apply for" cards and the planned `program_rules` rows (SNAP,
+   WIC, school meals, LIHEAP, ...). Where to apply in NJ and NJ's thresholds
+   still come from NJ pages through `program_rule_watch`, never from SAM.
+   Nothing shows this text to families yet; when something does, it goes
+   through the translation pipeline.
+2. **Finding NJ providers that 211 is missing.** USAspending files every
+   grant under its ALN, so "who in NJ receives Head Start, Health Center,
+   CSBG, Emergency Solutions or EFSP money" names the organizations actually
+   running those programs locally. They become suggestions for a reviewer,
+   never listings.
+
+Grants.gov is out of scope: it lists funding organizations apply for, not
+help families apply for (maybe a provider-portal feature later).
+
+**The programs** are `FAMILY_ALNS` in `federal.py`, 30 of them, in code
+rather than the job's params so adding one needs no change to the stored
+job row. Every number and title was checked against USAspending's
+assistance listing list (`POST /api/v2/autocomplete/cfda/`, no key) when it
+was added; check a new one the same way.
+
+- Food: SNAP 10.551 and its state administration 10.561, WIC 10.557, School
+  Lunch 10.555, School Breakfast 10.553, Summer Food Service 10.559, Summer
+  EBT 10.646, CACFP 10.558, CSFP 10.565, TEFAP 10.568 and 10.569, EFSP
+  97.024.
+- Bills, cash and community action: LIHEAP 93.568, Weatherization 81.042,
+  TANF 93.558, CSBG 93.569.
+- Kids: Head Start 93.600, CCDBG 93.575 and CCDF 93.596, home visiting
+  (MIECHV) 93.870, CBCAP 93.590, early intervention (IDEA Part C) 84.181,
+  21st Century Community Learning Centers 84.287.
+- Health: Health Centers 93.224, Medicaid 93.778, CHIP 93.767.
+- Housing: ESG 14.231, Continuum of Care 14.267, Housing Choice Vouchers
+  14.871, PATH 93.150.
+
+**Step 1: programs (SAM.gov).** `GET
+https://api.sam.gov/assistance-listings/v1/search?assistanceListingId=<aln>&status=ALL`
+with headers `X-Api-Key` and `Accept: application/hal+json`, one request
+per ALN, so 30 a week. The owner's key allows 1,000 a day,
+because their SAM login has a role on an active entity registration (10 a
+day without one).
+
+- Rows go into `federal_programs`, keyed by `aln`. The columns are `title`,
+  `popular_name`, `agency`, `objective`, `beneficiary_eligibility` and
+  `applicant_eligibility` (both word for word), `assistance_types`,
+  `status`, `website`, `sam_program_id`, `raw`, `content_hash`,
+  `fetched_at` and `last_seen_at`.
+- An unchanged hash is only marked seen, the same as ChildCareNJ.
+- A listing SAM marks inactive, or no longer returns (a 200 with no
+  records), is marked inactive here and never deleted.
+- **What SAM actually does differs from its documentation** (checked with
+  the owner's key, 2026-12-03):
+  - It takes the key in the `X-Api-Key` header, not only `?api_key=`.
+  - It answers 406 to anything but `Accept: application/hal+json`.
+  - A missing, invalid or expired key gets an empty 404, not the 401 the
+    docs list.
+  - The fields match the documented data dictionary.
+  - A field that comes back in another shape is skipped, not a crash.
+
+**Step 2: NJ recipients (USAspending, no key).**
+
+- `POST https://api.usaspending.gov/api/v2/search/spending_by_award/`, once
+  with `spending_level: "awards"` and once with `"subawards"`. The filters
+  are `program_numbers` = `FAMILY_ALNS` less school meals, NJ place of
+  performance, grant award types (02-05: no direct payments to individuals,
+  and FFATA never reports a subaward to one), and the last three years.
+- **School Lunch and Breakfast (10.555, 10.553) are left out of this
+  search.** They pay every school food authority in the state: 14,544 of
+  the roughly 15,000 NJ subgrants since October 2023. Those are schools,
+  which schoolz already tracks, never a missing provider. Their programs are
+  still read from SAM.
+- **Three years, because subgrant reporting stalled.** NJ subgrants on
+  USAspending all but stop after November 2024: 11,464 in FY2024, 3,455 in
+  October and November 2024, 60 since, and none in FY2026 as of December
+  2026. That is when subaward reporting moved from FSRS to SAM.gov. Stored
+  rows are never deleted, so a recipient found once stays found as the
+  window moves on. If subgrants start appearing again, the window can go
+  back to two years.
+- What's left is small. The first live run (2026-12-03, into a scratch
+  database) read 1,228 grants and 232 subgrants in 16 requests, giving 186
+  recipients: 143 organizations, 36 governments and 7 state agencies. The
+  subgrants are mostly CACFP (child care meal sponsors), LIHEAP, ESG and
+  Weatherization. The same run stored all 30 programs from SAM in 30
+  requests.
+- Subawards matter because the state is the prime of most formula grants
+  and passes the money to local organizations (DCA's CSBG and ESG
+  subgrants).
+- Rows go into `federal_recipients`, one per recipient × ALN. A recipient
+  is its UEI, or its name when it has none (`recipient_key`). The columns
+  are `name`, `address` (the registered address), `county`, `amount`
+  (summed over the window), `period_start` / `period_end`, `prime_or_sub`
+  (`prime`, `sub` or `both`), `kind`, `raw` (award ids and the primes that
+  passed the money on), `content_hash`, `first_seen_at` and
+  `last_seen_at`.
+- Aggregate rows ("MULTIPLE RECIPIENTS", redacted names) are skipped. Rows
+  are never deleted: a recipient whose grant ended just stops being seen.
+- A run that couldn't read both kinds completely writes nothing, so a
+  partial read can't shrink the amounts.
+- **`kind`** is `state` (a state agency, the prime of nearly every formula
+  grant: kept, never suggested), `government` (a county, town, housing
+  authority or school district, shown under their own filter) or
+  `organization`. Only a name that *is* the government counts: "Tri-County
+  Community Action" and "Ocean County YMCA" are organizations.
+- **Matching** runs on every run, since Localz's organizations change. It
+  tries the normalized name without legal suffixes ("..., INC.") against
+  each organization's name and each service's organization name, then the
+  street address (house number, first street word, ZIP 5) against service
+  addresses. A matched recipient is already on Localz.
+- **The reviewer's list** is Admin → Localz listings → "Possible missing
+  providers" (`GET /admin/resources/federal-recipients`, `resources.view`).
+  It shows unmatched recipients grouped by recipient, the most money first,
+  with their programs, county and who passed the money on.
+  - A reviewer marks one "Now listed" (after inviting them to
+    `/localz/providers`) or "Not a provider families need" (`PATCH`,
+    `resources.manage`).
+  - The decision covers every program row of the recipient, including rows
+    a later run adds. This follows the content-poisoning rule: nothing from
+    this source publishes by itself.
+  - A recipient's address is often an office rather than where the service
+    is delivered, which is one more reason a person checks each one.
+
+**Rules.**
+
+- Send the honest User-Agent (`nj211.USER_AGENT`, `schoolz-localz/1.0`).
+- **Zero results is a WARNING** (`resource_source_empty`), not success; a
+  failed request is `resource_source_partial`.
+- **An empty 404 (or a 401/403) from SAM means the key was refused**,
+  almost always because it expired (personal keys last 90 days). The run
+  raises `WARNING[resource_key_expired]`, which says how to renew it. It
+  keeps the stored programs as they are and still refreshes recipients. An
+  unset key is `resource_no_key` (recipients still run); a 429 is
+  `resource_rate_limited`.
+- **The key goes only in the `X-Api-Key` header, never in a URL.** A URL
+  reaches OTel's HTTP spans (`url.full`; OTel redacts only AWS and Google
+  signature parameters, not `api_key`), httpx's request log line and
+  httpx's error messages. So `raise_for_status()` is never used, and every
+  error names the path only and is raised `from None`.
+- **The key is `SAM_GOV_API_KEY`**, kept in the `schoolz-local` vault (the
+  local stack reads it through `env.op/secrets.local.env`) and set in prod
+  as a Fly secret on `schoolz-api` from 1Password. It belongs to the owner's
+  own SAM login; a SAM system account is the upgrade if that ever matters.
+
 ### Freshness and trust
 
 - Every card shows **"Last confirmed <date> by <source>"**. Records past
@@ -360,8 +560,9 @@ closures, what's in stock), which no scraped source keeps current.
 Migration 0107; rules in `backend/resources/portal.py` and
 `resources/ownership.py`; routers `routers/provider_portal.py`
 (`/provider-portal/*`) and `routers/admin_resources.py`
-(`/admin/resources/*`); pages `frontend/src/pages/localz/providers/` and
-`pages/LocalzReview*Page.tsx`; tests `backend/tests/test_provider_portal.py`.
+(`/admin/resources/*`); pages `frontend/src/pages/localz/providers/`,
+`pages/LocalzReview*Page.tsx` and `pages/LocalzListingAdminPage.tsx`; tests
+`backend/tests/test_provider_portal.py`.
 
 - **Tables:** `resource_onboarding_requests` (the form as JSON, the private
   address encrypted beside it, contact person, checklist, decision),
@@ -387,6 +588,37 @@ Migration 0107; rules in `backend/resources/portal.py` and
   `lib/providerPortal.ts`, kept in step by a test on each side), draft,
   submit, edit while changes are requested, withdraw. Bot check on creating
   a request; 5 new requests a day and 10 open per account.
+- **"Tick every one that's yours"** (`Submission.claims`, no migration: the
+  ids ride in the form JSON). An agency with many programs is usually
+  listed already, several times over, so a new request opens on one
+  question (the organization's name), shows every listing under that name
+  with a checkbox, and asks only "do you run a program that isn't on this
+  list?". Ticked listings are **linked as they stand** on approval
+  (`onboarding.link`): nothing typed replaces them, no field becomes
+  provider-owned, and the member corrects each afterwards with quick
+  updates. With nothing to add, the organization's name is the whole
+  required core; `services` then holds only programs we don't list. A
+  ticked listing that has gone hidden or inactive by approval is skipped,
+  never revived. Reviewer flags: listed under a different organization
+  name (the match is by similar name), already managed by someone else, no
+  longer active. The call can be skipped only when *every* ticked listing
+  published an email and no new program rides along; one code then
+  confirms every membership of that request sharing the address. The older
+  single `claimed_service_id` (the form's values take the listing over)
+  still works for requests made that way and for a reviewer's merge.
+- **"How will you keep your listings current?"** (`Submission.upkeep`): an
+  organization that already keeps its own website right shouldn't have to
+  keep a second place. Three answers: update it here (the default), read
+  our website (the pages to read), or our feed or API (its address or
+  docs). The last two are **a request to us, not a switch**: the reviewer
+  gets an `upkeep_website` / `upkeep_feed` flag with the addresses, the
+  listings are approved as usual, and nothing reads the site until someone
+  sets a source up for it. Not built: storing the answer on the listing
+  after approval, and any per-organization reader. The form and
+  `/localz/providers` also say that a listing nobody has confirmed in a
+  long while is marked out of date and then taken down - **policy stated,
+  not yet enforced**: today a listing only shows when it was last
+  confirmed (see "Freshness and trust" for the planned thresholds).
 - **Review queue** `/admin/resources/onboarding` (tab "Localz" with a badge
   counting new requests plus held edits): duplicates (name, phone, street,
   every source), flags (email vs website domain, free email, a phone listed
@@ -790,11 +1022,12 @@ plain words, no red):
 
 **Deferred**, and why:
 
-- **Alerts** (no outbound email yet): `alerts_enabled`/`alert_frequency`
+- **Alerts** (not built; outbound email exists since migration 0111, used
+  only for providers): `alerts_enabled`/`alert_frequency`
   exist and default off, the `services_alerts` and `services_alerts_named`
   purposes are defined but can't be granted (400), no job, no toggles.
 - **Inactivity expiry**: only `last_used_at` is kept. The 12-month email
-  and 30-day delete need the email provider and come with the alerts job.
+  and 30-day delete come with the alerts job.
   The consent screen promises "until you delete it", so adding expiry is a
   `POLICY_VERSION` bump.
 - **"Your saved info was updated" email** and a short session for the
@@ -846,7 +1079,7 @@ Two tiers, so "save it" doesn't have to mean "give us your data":
   `guardian_matched` flow, or the chatbot's personal tools for another
   user.
 - Inactivity: 12 months without use → email asking to keep it; no answer
-  in 30 days → deleted. (Not built: waits for the email provider; see
+  in 30 days → deleted. (Not built: comes with the alerts job; see
   "What's built".)
 - **Backups:** the nightly `pg_dump` (docs/BACKUPS.md) contains the
   encrypted blob. It's still unreadable without `DATA_ENCRYPTION_KEYS`,
@@ -855,15 +1088,14 @@ Two tiers, so "save it" doesn't have to mean "give us your data":
 
 ### Alerts
 
-Not built yet (no outbound email); the columns and consent purposes exist,
-off.
+Not built yet; the columns and consent purposes exist, off.
 
 - A scheduled job (`resources.alerts`) decrypts each opted-in profile in
   memory, runs the same matcher against services first seen since the last
   run, and sends a digest (weekly by default, daily optional).
-- **The backend has no outbound email today** (Supabase sends auth mail).
-  This needs a transactional provider (Postmark, Resend, or SES) with
-  open/click tracking **off**, and a 1Password secret.
+- **Outbound email exists now** (Gmail SMTP, `services/mailer.py`, migration
+  0111, provider emails only; Supabase sends auth mail). Alerts would use it,
+  with open/click tracking **off**.
 - **Email content is deliberately generic**: subject "New on schoolz this
   week", sender "schoolz". The body says "There are 3 new programs that
   may fit your saved profile — sign in to see them" and lists no program
@@ -916,7 +1148,8 @@ or reconstruct one person's session.
   never the free text (it's where people write "my husband hits me").
 - A shelter-looking listing's address stays out of chat answers even when NJ
   211 published it (`_HIDDEN_SHELTER_RE`, `mcp_server.py`).
-- Chat goes to Anthropic, and the chat panel says so. Check that the account's data
+- Chat goes to Anthropic; the chat panel says chats go to "our AI provider"
+  and `/privacy` names Anthropic. Check that the account's data
   retention terms are acceptable for this content before launch; signed-in
   Localz chats should use the same provider setting as signed-in schoolz
   chats (children's data), not the anonymous one.

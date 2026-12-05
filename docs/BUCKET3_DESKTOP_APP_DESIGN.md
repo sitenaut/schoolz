@@ -1,6 +1,66 @@
 # Backpack — desktop app design (bucket 3)
 
-Design only. Nothing here is built. Companion to
+> **Status:** the desktop app was never built. What shipped is the
+> **Backpack Capture** Chrome extension (its own repo, `backpack-capture`,
+> whose `docs/DESIGN.md` is the built design; Chrome Web Store), which
+> publishes reduced page text to the parent's schoolz account, where it is
+> parsed and shown in **Gradez** (`/gradez`). The capture ideas here
+> survived; the "local-first desktop app" around them did not. Differences
+> (extension behaviour is taken from `/backpack-capture/privacy`,
+> `frontend/src/pages/BackpackCapturePrivacyPage.tsx`; the extension's
+> code isn't in this repo, so it is not verified here):
+> - **No Electron app, native messaging, watched folder or CDP.** The
+>   extension runs in the parent's own Chrome, with each child's school
+>   Google account signed in there, and on **Update
+>   schoolz** it walks each account's Classroom and the allowed Genesis
+>   site itself. It connects to schoolz by a device flow approved at
+>   `/connect` (`backend/routers/capture_devices.py`); the key reaches only
+>   `auth.CAPTURE_KEY_ROUTES`. Tier 0 survives as **Export capture** in the
+>   extension plus a file import on Gradez's data sheet
+>   (`frontend/src/gradez/components/DataSheet.tsx`).
+> - **Principle 3 (local-first, no server) was reversed** by product
+>   decision (the comment above `Bucket3Capture` in `backend/models.py`).
+>   Captures are stored in schoolz (`bucket3_captures`, reduced text kept
+>   for re-reading, not encrypted per row and with no 30-day purge: they go
+>   when the publishing account or the child's record is deleted,
+>   `routers/auth.py`). Work items,
+>   grades and schedules live in `child_work_items`, `child_grade_entries`,
+>   `child_course_grades`, `child_schedule_blocks` and related tables,
+>   keyed to the shared `Student`, not a local `child` table. There is no
+>   `attachment` table.
+> - **Extraction calls no model.** `backend/services/bucket3_extract.py`
+>   is deterministic parsing (a port of the extension's prototype
+>   `parse.js`); there is no Anthropic call or API key in the capture path.
+> - **"Never on a timer" and "never logs in" were relaxed.** Optional
+>   automatic updates run every four hours (never 10pm–6am), and an optional
+>   Genesis sign-in helper can sign in to Genesis. It never signs in to
+>   Google: an expired sign-in is reported (`POST
+>   /students/{id}/bucket3/capture-status`) and the parent is notified.
+>   Each update also sends schoolz its own step-by-step log, never page
+>   text (`capture_diagnostics`, kept 30 days, 90 once the parent reports
+>   a problem; `routers/capture_devices.py`), where "no telemetry" was
+>   the design.
+> - **Which child** is decided in schoolz (`backend/services/capture_routing.py`):
+>   Genesis student ID or a numeric school-login email first, then the
+>   extension's hint, the Classroom account's name, the same account
+>   (`account_index`) earlier in the batch, or the only child; anything
+>   left is asked of the parent once.
+> - **Built as designed:** a login-wall capture is dropped before storage
+>   (`routers/bucket3.py`, `status == "login_wall"`); work items are keyed
+>   on Classroom's own item id with a course+title fallback (`ChildWorkItem`);
+>   point values come from the item's detail page. Freshness is on screen,
+>   but as one age per child (Classroom's last read, else Genesis's), not
+>   per source, and it turns stale after 24 hours, not 48
+>   (`frontend/src/gradez/lib/freshness.ts`).
+> - **Not built:** supersede rows (`is_current`/`superseded_by`): an item
+>   is updated in place, and a re-read removes one its class no longer
+>   lists. Cross-source claiming is narrower: a Genesis grade marks the
+>   same class's Classroom item done (`kids_view.genesis_grade_for`) rather
+>   than merging the two into one row. Canvas (for a college student's own
+>   work) was added later and never reaches schoolz.
+> - Result of the Verification protocol: not recorded in this repo.
+
+Design, written before building. Companion to
 `docs/BUCKET3_CLASSROOM_CAPTURE.md`, which records *why* the browser-capture
 approach is the one that works; this document is *what to build on top of it*.
 
@@ -43,7 +103,7 @@ dedicated to this, *her* Classroom logged in inside it — not her Chrome
 profile with the district account signed into the browser.
 
 1. Create a new Chrome profile. Name it something unambiguous — "Schoolwork,"
-   not "Emma" — so it's never mistaken for a daily-driver profile.
+   not the child's name — so it's never mistaken for a daily-driver profile.
 2. **Before logging in**, go to `chrome://settings/syncSetup` in that profile
    and turn **off** "Allow Chrome sign-in." This is the step that keeps the
    next one from silently promoting a website login into a browser login.
@@ -138,8 +198,8 @@ failure. Everything from the capture envelope onward is shared.
 
 The parent saves the page (Ctrl+S, "Webpage, Complete") into a watched folder;
 the app ingests it, reduces it, and extracts. **This is already proven** — the
-reference capture at `../englishClassroomstream.html` is exactly this
-artifact, produced by hand, and it contains everything the extractor needs.
+hand-saved reference capture (kept outside the repo: it is a real child's
+page) is exactly this artifact, and it contains everything the extractor needs.
 
 It works in her managed profile, needs no install, and no policy can block it.
 It's two keystrokes per page — worse than automatic, but it means the app is
@@ -292,7 +352,7 @@ hit Ctrl+S — worth telling them that in the UI.
 ### Reduction — the part that matters most
 
 **Do not ship raw HTML.** The saved reference capture
-(`../englishClassroomstream.html`) is 1.8MB plus a `_files/` folder, and
+(kept outside the repo) is 1.8MB plus a `_files/` folder, and
 nearly all of it is Google's obfuscated class-name soup, inline base64, and
 framework noise. Reduce in-page, before anything leaves the browser.
 
@@ -447,9 +507,8 @@ This is the single biggest failure mode of an attended-capture design.
   `chrome://settings`, living wherever Chrome's own profile directory is
   (`.../User Data/Profile N`) — the app has no say over that location, so
   check whether that path falls under any whole-`AppData`/whole-home backup
-  or sync tool already running on the machine (this repo's own workspace
-  sits in OneDrive; that's the kind of blanket sync that would silently catch
-  it). If Tier 2 gets built, the app *does* choose the `--user-data-dir`, and
+  or sync tool already running on the machine (a whole-folder cloud-drive
+  sync is the kind of blanket sync that would silently catch it). If Tier 2 gets built, the app *does* choose the `--user-data-dir`, and
   should point it somewhere explicitly excluded from any such sync. Either
   way, "sign out of the Schoolwork profile" is the equivalent of revoking
   access — document it as a real, named step, not an assumption.
@@ -534,7 +593,7 @@ before any Tier 1 code gets written at all.
 1. **Run the Verification protocol** (above). Costs 15 minutes, and its
    result decides whether steps 4+ target Tier 1 or stop at Tier 0.
 2. **Tier 0 ingestion + the reducer**, run against the capture already on
-   disk (`../englishClassroomstream.html`). No browser work, no Claude call —
+   disk (the hand-saved reference capture). No browser work, no Claude call —
    just prove the reducer keeps the `aria-label` payload and drops the 1.8MB
    of noise. This is a fixture-driven unit test, the same way the
    transportation parsers were built.

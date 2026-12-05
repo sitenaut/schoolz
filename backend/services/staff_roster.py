@@ -11,7 +11,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, quote_plus, urljoin, urlparse
 
 import httpx
 import pdfplumber
@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 
 import scraper_client
 from services import smart_sites
+from services.html_attr import attr
 
 
 def _text_after_label(el, label: str) -> str | None:
@@ -57,7 +58,7 @@ def _parse_page(html: str) -> list[dict]:
                 "full_name": name,
                 "title": _text_after_label(title_el, "Titles:") if title_el else None,
                 "department": _text_after_label(department_el, "Departments:") if department_el else None,
-                "email": email_el["href"].replace("mailto:", "").strip() if email_el else None,
+                "email": attr(email_el, "href").replace("mailto:", "").strip() if email_el else None,
                 "phone": phone_el.get_text(strip=True) if phone_el else None,
                 "locations": [p.strip() for p in locations_el.get_text(" ", strip=True).split(",") if p.strip()] if locations_el else [],
             }
@@ -87,7 +88,7 @@ def _parse_ednet_page(html: str) -> list[dict]:
             name_el = card.select_one("dt") or card.select_one("td[data-label^='Name'] a") or card.select_one("td[data-label^='Name'] span")
             if not name_el:
                 continue
-            ids = parse_qs(urlparse(link["href"]).query).get("uREC_ID") if link else None
+            ids = parse_qs(urlparse(attr(link, "href")).query).get("uREC_ID") if link else None
             name = re.sub(r"\s+", " ", name_el.get_text(" ", strip=True))
             if not name or (link and not ids):
                 continue
@@ -117,7 +118,7 @@ def _parse_edlio_page(html: str) -> list[dict]:
         link = card.select_one("a.name[href]")
         if not link:
             continue
-        ids = parse_qs(urlparse(link["href"]).query).get("uREC_ID")
+        ids = parse_qs(urlparse(attr(link, "href")).query).get("uREC_ID")
         name = re.sub(r"\s+", " ", link.get_text(" ", strip=True))
         if not ids or not name:
             continue
@@ -183,13 +184,18 @@ async def _fetch_eschoolview_roster(base: str) -> list[dict]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=_EDNET_HEADERS) as client:
             home = await client.get(base)
             home.raise_for_status()
+            # A dropdown's own "Staff Directory" toggle is href="javascript:;" (West New York PS 3), which httpx can't fetch.
             link = next(
-                (a for a in BeautifulSoup(home.text, "lxml").find_all("a", href=True) if re.search(r"staff\s+directory", a.get_text(" ", strip=True), re.I)),
+                (
+                    a
+                    for a in BeautifulSoup(home.text, "lxml").find_all("a", href=True)
+                    if re.search(r"staff\s+directory", a.get_text(" ", strip=True), re.I) and not attr(a, "href").strip().lower().startswith(("javascript:", "#", "mailto:"))
+                ),
                 None,
             )
             if not link:
                 return []
-            page = await client.get(urljoin(str(home.url), link["href"]))
+            page = await client.get(urljoin(str(home.url), attr(link, "href")))
             page.raise_for_status()
     except httpx.HTTPError:
         return []
@@ -281,7 +287,7 @@ def _parse_wp_card_page(html: str) -> list[dict]:
         sub_el = front.select_one(".x-text-content-text-subheadline")
         title = re.sub(r"\s+", " ", sub_el.get_text(" ", strip=True)) if sub_el else ""
         link = card.select_one("a[href*='email-protection#']")
-        email = _decode_cf_email(link["href"]) if link else None
+        email = _decode_cf_email(attr(link, "href")) if link else None
         if not name or not (title or email):
             continue
         key = f"wpcard:{_slug(name)}|{_slug(title)}"
@@ -325,7 +331,7 @@ def _parse_tablepress_directory(html: str) -> list[dict]:
             if not name:
                 continue
             link = row.select_one("a[href*='email-protection#']")
-            email = _decode_cf_email(link["href"]) if link else None
+            email = _decode_cf_email(attr(link, "href")) if link else None
             # source_constituent_id is String(64): 3-letter prefix + bounded slugs.
             key = f"tp:{_slug(name)[:34]}|{_slug(title or section or '')[:22]}"
             items[key] = {
@@ -384,7 +390,7 @@ def _parse_staff_wrap_page(html: str) -> list[dict]:
         title_el = card.select_one(".staff_designation")
         title = re.sub(r"\s+", " ", title_el.get_text(" ", strip=True)) if title_el else ""
         link = card.select_one("a[href^='mailto:']")
-        email = link["href"][len("mailto:"):].strip() if link else None
+        email = attr(link, "href")[len("mailto:"):].strip() if link else None
         if not name or not (title or email):
             continue
         key = f"sw:{_slug(name)[:34]}|{_slug(title)[:22]}"
@@ -423,7 +429,7 @@ def _parse_pc_list_page(html: str) -> list[dict]:
         name = _HONORIFIC_RE.sub("", text).strip()
         heading = a.find_previous(["h5", "h6"])
         title = re.sub(r"\s+", " ", heading.get_text(" ", strip=True)) if heading else ""
-        href = (a.get("href") or "").strip()
+        href = attr(a, "href").strip()
         email = None
         if href.lower().startswith("mailto:"):
             email = href[7:].split("?")[0].strip().lower() or None
@@ -582,7 +588,7 @@ def _xlsx_sheets(data: bytes) -> list[list[list[str]]]:
                     v = c.find(_XLSX_NS + "v")
                     inline = c.find(_XLSX_NS + "is")
                     if v is not None:
-                        row.append(shared[int(v.text)] if c.get("t") == "s" else (v.text or ""))
+                        row.append(shared[int(v.text)] if c.get("t") == "s" and v.text else (v.text or ""))
                     elif inline is not None:
                         row.append("".join(t.text or "" for t in inline.iter(_XLSX_NS + "t")))
                     else:
@@ -638,7 +644,7 @@ def parse_csv_directory(text: str) -> list[dict]:
         if "first name" in lowered and "last name" in lowered:
             first, last = lowered.index("first name"), lowered.index("last name")
             cells = ["Email" if c.replace("-", "") == "email" else cells[i] for i, c in enumerate(lowered)]
-        if first is not None and max(first, last) < len(cells):
+        if first is not None and last is not None and max(first, last) < len(cells):
             name = "Name" if cells[first].lower() == "first name" else f"{cells[first]} {cells[last]}".strip()
             cells = [name] + [c for i, c in enumerate(cells) if i not in (first, last)]
         rows.append(cells)
@@ -747,6 +753,7 @@ async def fetch_directory_document(url: str, school_names: list[str | None] | No
         # A page's own JSON feed answers a plain GET; anything else falls
         # through to the scraper, which a bot-walled site needs.
         page = None
+        challenged = False
         try:
             async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
                 resp = await client.get(url, headers={"User-Agent": "schoolz-staff-roster/1.0"})
@@ -754,6 +761,7 @@ async def fetch_directory_document(url: str, school_names: list[str | None] | No
                 return parse_json_directory(resp.json())
             if resp.status_code == 200:
                 page = resp.text
+            challenged = resp.status_code == 403 and resp.headers.get("cf-mitigated", "").lower() == "challenge"
         except (httpx.HTTPError, ValueError):
             pass
         # A district-wide Finalsite directory a school's own site never
@@ -763,6 +771,21 @@ async def fetch_directory_document(url: str, school_names: list[str | None] | No
         # (2026-11-06) fell through to the PDF reader, which crashed on the page.
         if page and "fsConstituentItem" in page:
             return await _read_constituent_directory(url, school_names or [], first_page=page)
+        if challenged:
+            # Finalsite's Cloudflare challenge (from 2026-12-02) refuses every
+            # non-browser read, the scrapers' /fetch-raw included, but a
+            # scraper's browser still loads the page. Only its first page of
+            # cards so far: the next-page reads are refused, so the read is
+            # marked short and nothing it missed is deleted. A challenged
+            # address that isn't a directory goes on to the raw fetch.
+            try:
+                people = await _read_constituent_directory(url, school_names or [])
+            except httpx.HTTPStatusError as exc:
+                if not scraper_client.is_download(exc):
+                    raise
+                people = []
+            if people:
+                return people
     data = await scraper_client.fetch_raw_bytes(url)
     if urlparse(url).path.lower().endswith(".xlsx"):
         return parse_xlsx_directory(data)
@@ -819,7 +842,7 @@ def _parse_presence_table_page(html: str) -> list[dict]:
             name = f"{texts[1]} {texts[2]}"
             title = texts[3]
             link = cells[4].select_one("a[href*='email-protection#']")
-            email = _decode_cf_email(link["href"]) if link else None
+            email = _decode_cf_email(attr(link, "href")) if link else None
             # constituent_id is varchar(64); a long title/department overflowed it
             digest = hashlib.sha256(f"{_slug(name)}|{_slug(title)}|{_slug(department or '')}".encode()).hexdigest()[:24]
             key = f"presence:{digest}"
@@ -946,7 +969,7 @@ def _parse_wp_staff_grid(html: str) -> list[dict]:
     soup = BeautifulSoup(html, "lxml")
     categories = {}
     for li in soup.select("li[data-filter]"):
-        match = re.search(r"cat-(\d+)", li.get("data-filter", ""))
+        match = re.search(r"cat-(\d+)", attr(li, "data-filter"))
         if match:
             categories[match.group(1)] = li.get_text(" ", strip=True)
     items: dict[str, dict] = {}
@@ -956,12 +979,12 @@ def _parse_wp_staff_grid(html: str) -> list[dict]:
         if not link or not heading:
             continue
         name = re.sub(r"\s+", " ", heading.get_text(" ", strip=True))
-        slug = urlparse(link["href"]).path.rstrip("/").rsplit("/", 1)[-1]
+        slug = urlparse(attr(link, "href")).path.rstrip("/").rsplit("/", 1)[-1]
         if not name or not slug:
             continue
         parts = [re.sub(r"\s+", " ", t) for t in card.get_text("\n", strip=True).split("\n")]
         title = next((t for t in parts if t and t != name and not t.lower().startswith("read bio")), "")
-        depts = [categories[c] for c in re.findall(r"uabb-masonary-cat-(\d+)", " ".join(card.get("class", []))) if c in categories]
+        depts = [categories[c] for c in re.findall(r"uabb-masonary-cat-(\d+)", attr(card, "class")) if c in categories]
         items[slug] = {
             "constituent_id": f"wpstaff:{slug}"[:64],
             "full_name": name,
@@ -988,7 +1011,7 @@ def _parse_wp_staff_profile(html: str, name: str) -> dict:
     for tag in soup(["script", "style", "nav", "header", "footer"]):
         tag.decompose()
     hidden = soup.select_one("[data-cfemail]")
-    email = _decode_cf_email("#" + hidden["data-cfemail"]) if hidden else None
+    email = _decode_cf_email("#" + attr(hidden, "data-cfemail")) if hidden else None
     parts = [re.sub(r"\s+", " ", t) for t in soup.get_text("\n", strip=True).split("\n") if t.strip()]
     starts = [i for i, t in enumerate(parts) if t == name]
     parts = parts[starts[-1] :] if starts else parts
@@ -1063,7 +1086,7 @@ def find_directory_links(home_html: str, base: str) -> list[str]:
     host = urlparse(base).hostname or ""
     scored: dict[str, int] = {}
     for a in BeautifulSoup(home_html, "lxml").find_all("a", href=True):
-        url = urljoin(base + "/", a["href"].strip()).split("#")[0]
+        url = urljoin(base + "/", attr(a, "href").strip()).split("#")[0]
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or parsed.hostname != host:
             continue
@@ -1111,15 +1134,13 @@ def own_location_option(html: str, school_names: list[str | None]) -> tuple[str,
     return fullest[0][1:] if len(fullest) == 1 else None
 
 
-# A read with fewer cards than the directory's label promises ("showing
-# 1 - 40 of 207 constituents") is read once more, waiting longer on each
-# page: the droplet, whose Chromium ran playwright-stealth, once read 2 of
-# Highland Regional's 6 pages. Not one that used every page it may - a
-# longer directory can't be read whole. That limit is playwright-scraper's
-# (25); at 20, Eastern Regional's 24 pages were read as 20 for months
-# (240 of its 277 people).
-_MAX_PAGES = 25
-_SLOW_CLICK_MS = 3000  # playwright-scraper's longest wait_after_click_ms
+# Only a directory's first page is read. Finalsite's robots.txt asks
+# crawlers to skip `?const_page=` (the pages the next-page click loads), and
+# since 2026-12-02 its sites answer those with a Cloudflare challenge. Until
+# then every page was clicked through (up to 25) and a short read was read
+# again more slowly. A school's Location filter often fits its whole staff on
+# page 1; a longer directory is read in part, and a part read deletes nobody.
+_MAX_PAGES = 1
 
 
 async def _click_through(url: str, wait_after_click_ms: int = 1200) -> list[str]:
@@ -1134,27 +1155,20 @@ async def _click_through(url: str, wait_after_click_ms: int = 1200) -> list[str]
 def _card_ids(pages_html: list[str]) -> set[str]:
     """Every card's constituent id, placeholder cards too: the label counts them."""
     return {
-        el["data-constituent-id"]
+        attr(el, "data-constituent-id")
         for html in pages_html
         for el in BeautifulSoup(html, "lxml").select(".fsConstituentItem[data-constituent-id]")
     }
 
 
 async def _read_every_page(url: str, pages_html: list[str]) -> tuple[list[str], tuple[int, int] | None]:
-    """`pages_html` (a read of `url`), or a slower second read of `url` when
-    that one stopped with fewer cards than the directory's label promises.
-    Then (cards read, cards listed) when the read it keeps is still short."""
+    """`pages_html` (a read of `url`), and (cards read, cards listed) when it
+    holds fewer cards than the directory's label promises: only page 1 is
+    read (_MAX_PAGES), so a longer directory is short by design."""
     label = _DIRECTORY_TOTAL_RE.search(pages_html[0]) if pages_html else None
     if not label:
         return pages_html, None
     listed, read = int(label.group(1)), len(_card_ids(pages_html))
-    if read < listed and len(pages_html) < _MAX_PAGES:
-        try:
-            again = await _click_through(url, wait_after_click_ms=_SLOW_CLICK_MS)
-        except Exception:  # noqa: BLE001 - the first read stands
-            again = []
-        if len(_card_ids(again)) > read:
-            pages_html, read = again, len(_card_ids(again))
     return pages_html, None if read >= listed else (read, listed)
 
 
@@ -1168,8 +1182,7 @@ def _mark_short(people: list[dict], short: tuple[int, int] | None) -> list[dict]
 
 
 async def _read_constituent_directory(url: str, school_names: list[str | None], first_page: str | None = None) -> list[dict]:
-    """Every card in a Finalsite directory, clicked through page by page
-    (and read again when that missed some: _read_every_page). A directory
+    """The cards on a Finalsite directory's first page (_MAX_PAGES). A directory
     that lists the whole district (a school subsite's directory redirecting
     to the district's) is re-read narrowed to this school's Location; the
     redirect drops a query string, so the filter goes on the final URL.
@@ -1202,19 +1215,90 @@ async def _read_constituent_directory(url: str, school_names: list[str | None], 
         if pages_html is None:
             pages_html = await _click_through(url)
     else:
-        pages_html, short = await _read_every_page(url, pages_html)
+        pages_html, short = await _read_every_page(url, pages_html or [])
     people = list({item["constituent_id"]: item for html in pages_html for item in _parse_page(html)}.values())
-    return _mark_short(_keep_own_location(people, school_names, complete=len(people) >= directory_total(pages_html)), short)
+    blurred = _shares_words_with_a_sibling(people, school_names)
+    if blurred:
+        by_keyword = await _read_by_keyword(url, school_names)
+        if by_keyword is not None:
+            return by_keyword
+    kept = _keep_own_location(people, school_names, complete=len(people) >= directory_total(pages_html), by_name=blurred)
+    return _mark_short(kept, short)
 
 
-def _keep_own_location(people: list[dict], school_names: list[str | None], complete: bool) -> list[dict]:
+def _norm_label(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split())
+
+
+def _location_is_school(label: str, school_names: list[str | None]) -> bool:
+    """A card's location names this school by its name, not just by the
+    district's words every sibling shares ("South River Primary School" is
+    not South River Elementary)."""
+    lab = _norm_label(label)
+    for name in school_names:
+        full = _norm_label(name or "")
+        bare = re.sub(r"\s+school$", "", full)
+        if len(bare) >= 4 and (lab in (full, bare) or re.search(rf"\b{re.escape(bare)}\b", lab)):
+            return True
+    return False
+
+
+_BUILDING_WORD_RE = re.compile(r"\b(?:elementary|middle|high|primary|intermediate|school|academy|center)\b", re.I)
+_NOT_A_BUILDING_RE = re.compile(r"\b(?:district|office|board|administration|central)\b", re.I)
+
+
+def _shares_words_with_a_sibling(people: list[dict], school_names: list[str | None]) -> bool:
+    """Some card names another building that the word test would still take
+    for this one: every South River school is "South River ... School", so
+    "south river" matched each school to all of them."""
+    own = _school_tokens(*school_names)
+    for p in people:
+        for loc in p["locations"]:
+            if _location_is_school(loc, school_names) or _NOT_A_BUILDING_RE.search(loc) or not _BUILDING_WORD_RE.search(loc):
+                continue
+            if own & _school_tokens(loc):
+                return True
+    return False
+
+
+async def _read_by_keyword(url: str, school_names: list[str | None]) -> list[dict] | None:
+    """South River's district directory has no Location filter and more pages
+    than a read may take, but its keyword search matches each card's Locations
+    line: searched for the school's own name, it lists that school's staff.
+    Only the cards whose location names the school are kept; None when the
+    search finds none of them."""
+    name = max((n for n in school_names if n), key=len, default=None)
+    if not name:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=_EDNET_HEADERS) as client:
+            final = str((await client.get(url)).url).split("?")[0]
+    except httpx.HTTPError:
+        final = url.split("?")[0]
+    kw_url = f"{final}?const_search_keyword={quote_plus(name)}"
+    pages_html, short = await _read_every_page(kw_url, await _click_through(kw_url))
+    found = {item["constituent_id"]: item for html in pages_html for item in _parse_page(html)}
+    own = [p for p in found.values() if any(_location_is_school(loc, school_names) for loc in p["locations"])]
+    if not own:
+        return None
+    if short is None:
+        for p in own:
+            p["location_filter"] = name
+    return _mark_short(own, short)
+
+
+def _keep_own_location(people: list[dict], school_names: list[str | None], complete: bool, by_name: bool = False) -> list[dict]:
     """A district list with no Location filter that still names each card's
     buildings (Lumberton: "Lumberton Middle School, Bobby's Run Elementary
     School") keeps the cards naming this school and the ones naming none."""
     own = _school_tokens(*school_names)
     if not own or not any(p["locations"] for p in people):
         return people
-    kept = [p for p in people if not p["locations"] or own & _school_tokens(*p["locations"])]
+    if by_name:
+        # Named outright: sibling schools sharing the district's words don't count.
+        kept = [p for p in people if not p["locations"] or any(_location_is_school(loc, school_names) for loc in p["locations"])]
+    else:
+        kept = [p for p in people if not p["locations"] or own & _school_tokens(*p["locations"])]
     # Labels that never name this school ("HS") say nothing about it.
     if not any(p["locations"] for p in kept):
         return people

@@ -27,6 +27,7 @@ from . import (
     ptboard_scan,  # noqa: F401
     resources_checkin,  # noqa: F401
     resources_childcare,  # noqa: F401
+    resources_federal,  # noqa: F401
     resources_refresh,  # noqa: F401
     school_events_doc_scan,  # noqa: F401
     school_info_scan,  # noqa: F401

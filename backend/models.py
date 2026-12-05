@@ -22,7 +22,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from crypto import EncryptedText
 from database import Base
@@ -728,10 +728,12 @@ class District(Base):
     transportation_job_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("scheduled_jobs.id", ondelete="SET NULL"), nullable=True)
     # Which of the district's own systems Backpack Capture can bring in for a
     # family: My family (routers/family.py) explains homework and grades only
-    # for a child whose district has one. Set genesis_url only once the
-    # extension can read that district's Genesis - a hosted one under another
-    # path (parents.c3.genesisedu.net/<district>/...) is outside its host
-    # permission, so it would promise grades that never arrive.
+    # for a child whose district has one. genesis_url also goes to the
+    # extension with each child's name (routers/students.py): it asks Chrome
+    # for that one site. Set it only once the extension can read that
+    # district's Genesis - a hosted one under another path
+    # (parents.c3.genesisedu.net/<district>/...) is not where it looks
+    # (/genesis/parents), so it would promise grades that never arrive.
     uses_google_classroom: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     genesis_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # The state's own id for the district (NJ: the 4-digit NJDOE district code,
@@ -1119,6 +1121,16 @@ class LunchMenuItem(Base):
     menu_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     description: Mapped[str] = mapped_column(String(500), nullable=False)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    @validates("description", "notes")
+    def _fit_column(self, _key: str, value: str | None) -> str | None:
+        """Nine scans write these, and one over-long day failed a whole run
+        (a lunch menu read out of Springfield Township's newsletter,
+        2026-11-30). A day past the column is cut, marked with an ellipsis,
+        rather than failing the scan."""
+        if value is not None and len(value) > 500:
+            return value[:499] + "…"
+        return value
 
 
 class StaffMember(Base):
@@ -2181,6 +2193,82 @@ class ResourceEligibility(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     model: Mapped[str | None] = mapped_column(Text, nullable=True)
     extracted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+
+class FederalProgram(Base):
+    """A federal program that reaches families, from its SAM.gov assistance
+    listing (resources/federal.py, job resources.federal). Keyed by the ALN
+    ("10.551" is SNAP), the id `program_rules` and the program cards refer
+    to. Reference text only: where to apply in NJ and NJ's limits come from
+    NJ pages, never from here. A listing SAM stops returning, or marks
+    inactive, goes `status = "inactive"`; nothing is deleted."""
+
+    __tablename__ = "federal_programs"
+
+    aln: Mapped[str] = mapped_column(String(12), primary_key=True)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    popular_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    agency: Mapped[str | None] = mapped_column(Text, nullable=True)
+    objective: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Word for word from SAM.
+    beneficiary_eligibility: Mapped[str | None] = mapped_column(Text, nullable=True)
+    applicant_eligibility: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assistance_types: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list, server_default="{}")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")
+    website: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sam_program_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    raw: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When SAM last returned it at all.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+
+class FederalRecipient(Base):
+    """An NJ organization paid to run one of the family programs, one row
+    per recipient x ALN, from USAspending's grants and subgrants
+    (resources/federal.py). Public data. Never a listing: one Localz has no
+    organization for (`organization_id` null, `kind = "organization"`) is a
+    "possible missing provider" for a reviewer, who dismisses it or lists it
+    through the normal onboarding. `recipient_key` (its UEI, else its name)
+    groups a recipient's rows, and a review decision applies to all of them."""
+
+    __tablename__ = "federal_recipients"
+    __table_args__ = (UniqueConstraint("recipient_key", "aln", name="uq_federal_recipients_key_aln"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    recipient_key: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    recipient_uei: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    aln: Mapped[str] = mapped_column(String(12), nullable=False)
+    # {"street", "city", "state", "postal_code"}: the recipient's registered
+    # address, often an office rather than where the service happens.
+    address: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    county: Mapped[str | None] = mapped_column(Text, nullable=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(16, 2), nullable=True)
+    period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # "prime" | "sub" | "both"
+    prime_or_sub: Mapped[str] = mapped_column(String(8), nullable=False)
+    # "organization" | "government" (county, town, housing authority,
+    # school district) | "state" (a state agency, never suggested).
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="organization")
+    organization_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("resource_organizations.id", ondelete="SET NULL"), nullable=True
+    )
+    # "name" | "address": how it was matched to a Localz organization.
+    match_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # "open" | "dismissed" (not a provider families need) | "listed"
+    review_status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    reviewed_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Award ids and the primes that passed the money on.
+    raw: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
 class SeasonalGuide(Base):

@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .base import RawEvent, Source
+from .base import RawEvent, Source, listed_through
 
 ET = ZoneInfo("America/New_York")
 _UA = "schoolz-local-events/1.0"
@@ -162,7 +162,7 @@ class TribeEventsSource(Source):
         self.default_categories = default_categories or []
         self.days_ahead = max(1, int(days_ahead))
         self.max_miles = float(max_miles) if max_miles else None
-        self.center = tuple(center) if center else CHERRY_HILL
+        self.center: tuple[float, float] = (float(center[0]), float(center[1])) if center else CHERRY_HILL
         self.nearby_zip_prefixes = tuple(nearby_zip_prefixes) if nearby_zip_prefixes is not None else DEFAULT_NEARBY_ZIP_PREFIXES
         self.max_pages = max(1, int(max_pages))
         self.timeout = timeout
@@ -218,10 +218,12 @@ class TribeEventsSource(Source):
 
     async def fetch(self) -> list[RawEvent]:
         self.skipped_far = 0
+        self.listed_until = None
         out: list[RawEvent] = []
+        today = datetime.now(ET).date()
         async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": _UA}) as client:
             url: str | None = self.url
-            params: dict[str, Any] | None = self._params(datetime.now(ET).date())
+            params: dict[str, Any] | None = self._params(today)
             for _page in range(self.max_pages):
                 if not url:
                     break
@@ -229,6 +231,7 @@ class TribeEventsSource(Source):
                 # The API answers past the last page with 404 rest_event_invalid_page.
                 if status == 404:
                     if out:
+                        url = None
                         break
                     raise RuntimeError(f"{url} has no Events Calendar REST API")
                 for event in data.get("events") or []:
@@ -237,11 +240,14 @@ class TribeEventsSource(Source):
                         out.append(raw)
                 # next_rest_url already carries every query param.
                 url, params = data.get("next_rest_url"), None
+        if url is None:
+            # Paged to the end rather than stopped by max_pages.
+            self.listed_until = listed_through(today + timedelta(days=self.days_ahead))
         return out
 
     def _too_far(self, venue: dict, coords: tuple[float, float] | None) -> bool:
         if coords:
-            return _miles(self.center, coords) > self.max_miles
+            return self.max_miles is not None and _miles(self.center, coords) > self.max_miles
         zip_match = _ZIP_RE.search(" ".join(str(venue.get(k) or "") for k in ("zip", "address", "city")))
         if zip_match and self.nearby_zip_prefixes:
             return not zip_match.group(1).startswith(self.nearby_zip_prefixes)
@@ -253,7 +259,8 @@ class TribeEventsSource(Source):
         if not title or not start or e.get("status") not in (None, "publish"):
             return None
 
-        venue = e.get("venue") if isinstance(e.get("venue"), dict) else {}
+        venue_value = e.get("venue")
+        venue: dict = venue_value if isinstance(venue_value, dict) else {}
         lat, lng = venue.get("geo_lat"), venue.get("geo_lng")
         try:
             coords = (float(lat), float(lng)) if lat not in (None, "") and lng not in (None, "") else None
@@ -270,7 +277,8 @@ class TribeEventsSource(Source):
                 if mapped not in categories:
                     categories.append(mapped)
         price_min, price_max, is_free = _price(e)
-        image = e.get("image") if isinstance(e.get("image"), dict) else {}
+        image_value = e.get("image")
+        image: dict = image_value if isinstance(image_value, dict) else {}
 
         return RawEvent(
             source=self.name,

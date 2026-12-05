@@ -1,10 +1,16 @@
 # High school schedules: one timetable, five vocabularies
 
+> **Status:** a findings write-up, kept as written; this note says what came of it.
+>
+> - **Built:** long-block bell tables for East (migration `0046`) and West, plus long-block delayed-opening and early-dismissal tables for both (`0055`). The public Today card shows the lettered day, a timeline, tomorrow's letters and the week strip (`services/school_today.py`, `bell_schedule.lettered_day`, `frontend/src/components/today.tsx`). A child's classes for any school day are computed, not only captured: Gradez's Schedule tab shows the next five school days from the Genesis list view, the rotation calendar, the bell table and the child's marking periods (`services/kids_schedule.py`, `GET /students/{id}/bucket3/schedule`). Marking-period end dates reach the calendar where a district's report-card page is scanned (`marking_period.scan`).
+> - **Not built:** a per-course "next meets" fact (actionable item 2; the Schedule tab's day picker is the nearest thing); the semester changeover as a dated item; the renames (`ChildDayCycle.cycle_label`, `ChildScheduleBlock.period` and `period_number` keep their names). `kids_view.right_now`'s `period_number` still matches start times against the regular table only, so long-block B and F still get none.
+> - **Differs from item 4:** Gradez still shows Genesis's raw `Days` value ("123456") under Full-year schedule, and "Cycle N" (Genesis's word for the rotation day) when it falls back to a captured day with no rotation calendar (`frontend/src/gradez/components/ScheduleTab.tsx:108`, `:229`).
+
 Finding from comparing two schedule printouts for one real Cherry Hill East 10th grader (2026-27) against the district's rotation calendar, the school's bell-schedule PDF, and the Genesis screens backpack-capture already imports. The student's name, ID, bus stops, and rooms are deliberately left out. A child's full timetable says where they are every hour of the day.
 
 ## The two documents are the same system
 
-Both PDFs come from **Genesis**. They're the two buttons under "Print Schedule" on the student summary page (`genesis_daily_view.txt` fixture: *"Print schedule in list format" → List*, *"Print schedule in bell format" → Bell*):
+Both PDFs come from **Genesis**. They're the two buttons under "Print Schedule" on the student summary page (`backend/tests/fixtures/bucket3/genesis_daily_view.txt` fixture: *"Print schedule in list format" → List*, *"Print schedule in bell format" → Bell*):
 
 | | **List print** (`genesisschedule.pdf`) | **Bell print** (`blockschedule.pdf`) |
 |---|---|---|
@@ -78,7 +84,7 @@ Related: Homeroom appears as two List rows, `1 3 5` and `2 4 6`, with the same r
 | A course | `ENG/LANG ARTS 2A`, `US HISTORY 1A`, `INTERMEDIATE GERMAN I A`. The trailing letters are a level or section marker we can't decode from the documents. Classroom names the same class differently again; `kids_view.course_key` joins them on the district course/section code |
 | A term | `FY` in its own column (List) vs `Room: C203 FY` (Bell and Genesis screen) |
 
-`kids_view.name_parts` already handles all four teacher shapes. The year-less dates are the same hazard as the due-date year bug in CLAUDE.md: a year has to be inferred from the Jul–Jun school year.
+`kids_view.name_parts` already handles all four teacher shapes. The year-less dates are the same hazard as the due-date year bug (`bucket3_extract.resolve_due_date`, in the data-sources skill): a year has to be inferred from the Jul–Jun school year.
 
 ### If we ever parse the Bell print
 
@@ -105,7 +111,7 @@ Everything here is school-wide. The letters and times are identical for every st
 - **Next school day's configuration:** `Tomorrow: Day 3 · C D A G H E`. This is for the night-before check.
 - **Week strip:** each day shows its letters under the day number, plus `long` on Days 5–6.
 
-How it works: `hs_rotation_scan` already writes each day's letters into its `Day N` item (`Blocks A, B, E, F · Cycle 2`). `hs_rotation.blocks_from_description` reads them back, and `bell_schedule.lettered_day` zips them onto whichever bell variant has the same number of slots. That's `regular`, `long_block`, `early_dismissal`, or `delayed_opening`, chosen by day status. L1/L2 keep their own names. When no table fits (a long-block early dismissal), there's no timeline and no period chip. The long-block flag comes from the rotation (fewer letters than regular slots), not from whether the times are on file.
+How it works: `hs_rotation_scan` already writes each day's letters into its `Day N` item (`Blocks A, B, E, F · Cycle 2`). `hs_rotation.blocks_from_description` reads them back, and `bell_schedule.lettered_day` zips them onto whichever bell variant has the same number of slots. That's `regular`, `long_block`, `early_dismissal`, or `delayed_opening`, chosen by day status. L1/L2 keep their own names. When no table fits (a long-block early dismissal at a school with no such table on file; East and West have one since `0055`), there's no timeline and no period chip. The long-block flag comes from the rotation (fewer letters than regular slots), not from whether the times are on file.
 
 Still not built: **"next meets" per course** (item 2 below). It would need the student's own letter → course mapping, so it belongs in Gradez, not the public card.
 

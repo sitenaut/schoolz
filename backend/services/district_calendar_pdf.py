@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from anthropic import AsyncAnthropic
+from anthropic.types import ContentBlockParam, ToolParam
 
 import observability
 import scraper_client
@@ -44,7 +45,7 @@ _HEADERS = {"User-Agent": "Mozilla/5.0 (schoolz calendar sync)"}
 _PDF_URL_RE = re.compile(r"""https?://[^\s"'<>\\]+?\.pdf(?:\?[^\s"'<>\\]*)?""", re.I)
 
 _KINDS = ["closed", "early_dismissal", "delayed_opening", "other"]
-_CALENDAR_TOOL = {
+_CALENDAR_TOOL: ToolParam = {
     "name": "record_calendar",
     "description": "Record every dated entry of the school calendar.",
     "input_schema": {
@@ -131,8 +132,10 @@ def find_pdf_link(html: str, page_url: str) -> str | None:
     for m in _PDF_URL_RE.finditer(text):
         if m.group(0) not in found:
             found.append(m.group(0))
-    for m in re.finditer(r"""href=["']([^"']+\.pdf[^"']*)["']""", text, re.I):
-        url = urljoin(base_url, m.group(1))
+    # An <iframe>/<embed> src counts too: Harrison's district calendar page
+    # embeds its year PDF (relative, with spaces and a trailing newline).
+    for m in re.finditer(r"""(?:href|src)=["']\s*([^"']+\.pdf[^"']*?)\s*["']""", text, re.I):
+        url = urljoin(base_url, m.group(1).replace(" ", "%20"))
         if url not in found:
             found.append(url)
     named_all = [u for u in found if "calendar" in u.lower()]
@@ -162,7 +165,19 @@ async def fetch_pdf(page_url: str) -> tuple[str, bytes] | None:
         # rendered in a scraper's browser instead, and only a copy carrying
         # the calendar link counts.
         final_url = page_url
-        html = await scraper_client.fetch_html_from_any(page_url, accept=lambda h: find_pdf_link(h, page_url) is not None)
+        try:
+            html = await scraper_client.fetch_html_from_any(page_url, accept=lambda h: find_pdf_link(h, page_url) is not None)
+        except httpx.HTTPStatusError as exc:
+            if not scraper_client.is_download(exc):
+                raise
+            # The address is the file itself, and a browser downloads it
+            # (Washington Township's and Waterford's Finalsite
+            # /fs/resource-manager/view/ links behind Cloudflare): keep the
+            # file a scraper's browser downloads.
+            pdf = await scraper_client.fetch_raw_bytes(page_url, via="page")
+            if pdf[:5] != b"%PDF-":
+                raise ValueError(f"{page_url} downloads a file that isn't a PDF") from exc
+            return page_url, pdf
     else:
         resp.raise_for_status()
         if resp.content[:5] == b"%PDF-":
@@ -285,6 +300,7 @@ async def extract_events(pdf_bytes: bytes) -> list[dict]:
     client = AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
     started = time.perf_counter()
     by_month = layout_text_by_month(pdf_bytes)
+    content: list[ContentBlockParam]
     if by_month:
         content = [
             {
@@ -376,7 +392,8 @@ def build_items(events: list[dict], pdf_url: str, digest: str, schools: list | N
         if not start or not end or end < start or not (2020 <= start.year <= 2100) or (end - start).days > 60:
             skipped += 1
             continue
-        kind = ev.get("kind") if ev.get("kind") in _KINDS else "other"
+        raw_kind = ev.get("kind")
+        kind = raw_kind if isinstance(raw_kind, str) and raw_kind in _KINDS else "other"
         title = compose_title(kind, str(ev.get("subject") or ""))
         uid = f"{UID_PREFIX}:{digest}:{start.isoformat()}:{kind}:{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:60]}"
         fields = {

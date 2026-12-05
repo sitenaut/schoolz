@@ -268,7 +268,19 @@ USER_TRAFFIC = sel(API, 'http_route!="/prerender"', 'http_request_method!="OPTIO
 INTERACTIVE = sel(API, 'http_request_method="GET"',
                   'http_route!~"/prerender|/chat.*|/admin.*|/scraper.*|/scheduled-jobs.*|/health"')
 PRERENDER = sel(API, 'http_route="/prerender"')
+# The nightly prerender warm-up (scheduler/jobs/prerender_warm.py) always runs
+# over an hour, and its renders reach the API like visitors' pages do.
+WARM_UP = 'job_kind="prerender.warm"'
+NOT_WARM_UP = 'job_kind!="prerender.warm"'
 HTTP = "http_server_request_duration_seconds"
+# The latency SLO counts only GETs a person waited on. A page rendered for a
+# crawler makes the same calls a visitor's page does, and the nightly warm-up
+# renders 2,000+ of them: on the request histogram above they were an hour of
+# "interactive" traffic every night, and spent the budget. The API records
+# this one itself, by who asked, with INTERACTIVE's route list applied in
+# code (backend/main.py:record_interactive_get).
+VISITOR_GET = "schoolz_http_interactive_get_duration_seconds"
+VISITORS = sel(API, 'traffic="visitor"')
 
 # Shared with build_grafana_slos.py, which turns the same list into SLO
 # definitions - one source for the objective and for the alert on it.
@@ -286,10 +298,10 @@ SLOS = [
     {
         "uuid": "schoolzapilatency", "slug": "api-latency", "name": "API latency",
         "component": "api", "objective": 0.95,
-        "meaning": "Share of interactive GETs answered within 1 second.",
-        "good": f'{HTTP}_bucket{INTERACTIVE[:-1]}, le="1"}}',
-        "total": f"{HTTP}_count{INTERACTIVE}",
-        "volume": f"sum(increase({HTTP}_count{INTERACTIVE}[$window]))",
+        "meaning": "Share of visitors' interactive GETs answered within 1 second (pages rendered for crawlers don't count).",
+        "good": f'{VISITOR_GET}_bucket{VISITORS[:-1]}, le="1"}}',
+        "total": f"{VISITOR_GET}_count{VISITORS}",
+        "volume": f"sum(increase({VISITOR_GET}_count{VISITORS}[$window]))",
         "floor": 50,
         "tiers": {"fast": "ticket", "slow": "ticket"},
     },
@@ -390,12 +402,22 @@ def rules() -> list:
         ),
         prom(
             "schoolz-job-stuck", "schoolz: a scan has been running for over an hour",
-            f"max by (job_kind) (schoolz_job_in_flight{sel()})", 0, range_s=600,
+            f"max by (job_kind) (schoolz_job_in_flight{sel(NOT_WARM_UP)})", 0, range_s=600,
             tier="ticket", kind="symptom", component="scans", for_="1h",
             summary="A {{ $labels.job_kind }} run has been in flight for over an hour",
             description="The reaper clears runs with no progress after 45 minutes, so one still in flight "
                         "is either checkpointing slowly or holding a concurrency slot. Look for real "
                         "evidence before force-erroring it.",
+            dashboard="schoolz-scans",
+        ),
+        prom(
+            "schoolz-prerender-warm-stuck", "schoolz: the nightly prerender warm-up has run over 3 hours",
+            f"max(schoolz_job_in_flight{sel(WARM_UP)})", 0, range_s=600,
+            tier="ticket", kind="symptom", component="prerender", for_="3h",
+            summary="The prerender warm-up has been in flight for over 3 hours",
+            description="It renders every changed page each night, 35-115 minutes, and stops pausing "
+                        "between pages when the rest wouldn't fit before 6 AM. Three hours is past "
+                        "anything it has done.",
             dashboard="schoolz-scans",
         ),
         prom(
@@ -505,12 +527,27 @@ def rules() -> list:
         prom(
             "schoolz-route-slow", "schoolz: a route's p95 is above 2.5s",
             f"histogram_quantile(0.95, sum by (le, http_route) (rate({HTTP}_bucket{INTERACTIVE}[30m])))"
-            f" and on (http_route) sum by (http_route) (increase({HTTP}_count{INTERACTIVE}[30m])) > 20",
+            f" and on (http_route) sum by (http_route) (increase({HTTP}_count{INTERACTIVE}[30m])) > 20"
+            # The request histogram can't tell the warm-up's renders from
+            # visitors, so the rule is quiet while it runs and until its
+            # requests have left the 30-minute window.
+            f" unless on () max(max_over_time(schoolz_job_in_flight{sel(WARM_UP)}[30m])) > 0",
             2.5, range_s=1800,
             tier="info", kind="cause", component="api", for_="30m",
             summary="{{ $labels.http_route }} p95 is {{ printf \"%.1f\" $values.B.Value }}s",
             description="Names the route behind a latency burn. Only routes with more than 20 requests "
-                        "in the window count, so one cold start can't trip it.",
+                        "in the window count, so one cold start can't trip it. Quiet during the nightly "
+                        "prerender warm-up and for 30 minutes after, whose renders it can't tell from visitors.",
+            dashboard="schoolz-api",
+        ),
+        loki(
+            "schoolz-cache-too-small", "schoolz: a response cache can't hold what it caches",
+            f'sum(count_over_time({{{API}}} |= "response_cache_entry_too_big" [6h]))', 0, range_s=21600,
+            tier="info", kind="cause", component="api", for_="0m",
+            summary="A response cache refused an entry too big for it (the log line's `cache` names which)",
+            description="That cache then holds nothing for that request and rebuilds it every time. The "
+                        "sitemap and the staff directory each did this for weeks, unnoticed. Logged once per "
+                        "cache per process, so a deploy re-reports it.",
             dashboard="schoolz-api",
         ),
         prom(

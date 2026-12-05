@@ -11,6 +11,7 @@ export type QueueItem = {
   organization_name: string | null;
   town: string | null;
   claim: boolean;
+  claims?: number;
   percent: number;
   missing_core: string[];
   submitted_at: string | null;
@@ -77,6 +78,27 @@ export type LiveListing = {
   updated_at: string;
 };
 
+/** An NJ organization paid to run a family program (USAspending) that
+ * Localz has no organization for (GET /admin/resources/federal-recipients).
+ * A suggestion only: nothing here is published. */
+export type Suggestion = {
+  key: string;
+  name: string;
+  kind: "organization" | "government";
+  street: string | null;
+  city: string | null;
+  postal_code: string | null;
+  county: string | null;
+  programs: { aln: string; title: string }[];
+  amount: number;
+  prime_or_sub: "prime" | "sub" | "both";
+  via: string[];
+  period_end: string | null;
+  first_seen_at: string;
+  review_status: "open" | "dismissed" | "listed";
+  reviewed_at: string | null;
+};
+
 /** The portal's own listing shape, plus what only a reviewer sees. */
 export type AdminListing = MyListing & {
   source: string;
@@ -125,7 +147,7 @@ const put = (body: unknown): RequestInit => ({ method: "PUT", body: JSON.stringi
 const base = "/admin/resources";
 
 export const fetchQueue = (state: string) => call<QueueItem[]>(`${base}/onboarding?state=${encodeURIComponent(state)}`);
-export const fetchCounts = () => call<{ onboarding: number; changes: number }>(`${base}/onboarding/count`);
+export const fetchCounts = () => call<{ onboarding: number; changes: number; suggestions?: number }>(`${base}/onboarding/count`);
 export const fetchReview = (id: string) => call<Review>(`${base}/onboarding/${encodeURIComponent(id)}`);
 export const editRequest = (id: string, submission: Submission, private_address?: string) =>
   call<Review>(`${base}/onboarding/${encodeURIComponent(id)}`, put({ submission, private_address }));
@@ -156,3 +178,7 @@ export const editLiveListing = (id: string, body: Record<string, unknown>) =>
 export const hideListing = (id: string, note: string) => call<AdminListing>(`${base}/listings/${encodeURIComponent(id)}/hide`, post({ note }));
 export const unhideListing = (id: string) => call<AdminListing>(`${base}/listings/${encodeURIComponent(id)}/unhide`, post());
 export const deleteListing = (id: string) => call<void>(`${base}/listings/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const fetchSuggestions = (state: string, kind: string) =>
+  call<Suggestion[]>(`${base}/federal-recipients?state=${encodeURIComponent(state)}&kind=${encodeURIComponent(kind)}`);
+export const reviewSuggestion = (key: string, review_status: Suggestion["review_status"]) =>
+  call<Suggestion>(`${base}/federal-recipients/${encodeURIComponent(key)}`, { method: "PATCH", body: JSON.stringify({ review_status }) });

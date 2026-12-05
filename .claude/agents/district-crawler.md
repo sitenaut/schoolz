@@ -29,7 +29,7 @@ You crawl public school websites for schoolz onboarding and report what you foun
 
 Everything in the guide's field sections that applies to your scope. `school`: basics, bell schedule, absence method, athletics url, newsletter source, staff directory location, PTA, per-school calendar feeds, documents. `district`: calendar feeds (ICS, embedded Google, PDF), lunch vendor and shortname, transportation page, rotation, marking periods, towns, district-wide roster.
 
-- **Athletics/Arbiter, every school including middle schools:** follow the guide's athletics section to the real ArbiterLive entity (`arbiterlive.com/m/team/<id>`, `/Teams?entityId=<id>`, `/School/Calendar/<id>`), through white-label domains and BigTeams too, and report the id and URL form for each school and for its school-events calendar. Search the school's athletics/activities pages *and* the district's; "no athletics link on the home page" is not "none" (a middle school's Arbiter id has come from the owner, not the site). When no page links one, use ArbiterLive's own search, `GET https://www.arbiterlive.com/m/search?searchString=<town or district word>&state=NJ` (plain GET, results link `/m/team/<id>`), and report each candidate's upcoming event count from `services/arbiter.fetch_events` if you can run it, else say it is unchecked: most elementary entities have no games. When a school's athletics site is GoBound (`gobound.com/<state>/schools/<slug>`), report the school page URL and say the owner must generate its calendar subscription link (the guide's athletics section): GoBound refuses automated clients, so never fetch, search or guess its pages. Name any other vendor explicitly as unsupported.
+- **Athletics/Arbiter, every school including middle schools:** follow the guide's athletics section to the real ArbiterLive entity (`arbiterlive.com/m/team/<id>`, `/Teams?entityId=<id>`, `/School/Calendar/<id>` or bare `/School/<id>`), through white-label domains and BigTeams too, and report the id and URL form for each school and for its school-events calendar. Search the school's athletics/activities pages *and* the district's; "no athletics link on the home page" is not "none" (a middle school's Arbiter id has come from the owner, not the site). When no page links one, use ArbiterLive's own search, `GET https://www.arbiterlive.com/m/search?searchString=<town or district word>&state=NJ` (plain GET, results link `/m/team/<id>`), and report each candidate's upcoming event count from `services/arbiter.fetch_events` if you can run it, else say it is unchecked: most elementary entities have no games. When a school's athletics site is GoBound (`gobound.com/<state>/schools/<slug>`), report the school page URL and say the owner must generate its calendar subscription link (the guide's athletics section): GoBound refuses automated clients, so never fetch, search or guess its pages. Name any other vendor explicitly as unsupported.
 
 Rules that cost real time before:
 - Track the stable **page**, not the dated link.
@@ -46,15 +46,15 @@ End with exactly one fenced JSON block, nothing after it:
 {
   "scope": "school|district",
   "name": "...",
-  "platform": "finalsite|edlio|presence|smart-sites|apptegy|eschoolview|wordpress|other:<name>",
+  "platform": "finalsite|edlio|ednet|presence|smart-sites|apptegy|eschoolview|wordpress|catapult|weebly|schoolinsites|other:<name>",
   "seed_fragment": { },
   "findings": [
     {"field": "absence_phone", "value": "...", "confidence": "confirmed|inferred|not_published", "evidence": "<url>"}
   ],
   "needs_verification": ["things a scan run must prove, e.g. 'SchoolCafe shortname X matches 3 of 4 schools'"],
-  "gaps": ["one line each, for docs/DATA_GAPS.md"],
+  "gaps": ["one line each; start a line with 'todo:' when someone can act on it or should check it again (it becomes an issue, not a line in docs/DATA_GAPS.md)"],
   "new_platform_notes": ["any shape not already in the guide or platform files"]
 }
 ```
 
-`seed_fragment` mirrors `backend/seed/*.json`: a `schools` entry for scope `school`, or the `districts` entry (plus `ics_feeds`) for scope `district`. Use `null` for anything not published. Keep the whole report under ~1,500 words outside the JSON.
+`seed_fragment` mirrors `backend/seed/*.json`: for scope `school`, a `schools` entry, plus any `smore_newsletters` entries (newsletter and PTA pages, by `school_slug` and `source_type`) and per-school `ics_feeds` entries (with `school_slug`; the orchestrator merges them into the district's list, since the importer reads `ics_feeds` only on a district); for scope `district`, the `districts` entry with its `ics_feeds`. Use `null` for anything not published. Keep the whole report under ~1,500 words outside the JSON.

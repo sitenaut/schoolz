@@ -208,7 +208,7 @@ export function LunchPage() {
         </div>
       ) : (
         <>
-          {/* tabIndex: a scrolling region has to be reachable from the keyboard (WCAG 2.1.1). */}
+          {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- a scrolling region has to be reachable from the keyboard (WCAG 2.1.1) */}
           <div className="list scrollList" ref={scrollRef} tabIndex={0} role="region" aria-label={t("Lunch menu")}>
             {rows.map(({ item, key, md, wd, isToday, isTarget, isPast }) => (
               <div
