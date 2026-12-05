@@ -15,7 +15,7 @@ import { RIBBON_CHANGE_EVENT, useMySchools } from "../lib/mySchools";
 import { IconBell, IconCalendar, IconDirectory, IconHome, IconInbox, IconLunch, IconPin, IconSchool, IconSearch, IconUsers, IconWrench } from "./icons";
 import { useUnreadInbox, useUnreadNotifications } from "../lib/notifications";
 import { CURRENT_LANG, ROUTER_BASENAME } from "../lib/i18n";
-import { gaEvent, gaPageView, gaSetUserProperties, schoolViews, setInternalTraffic } from "../lib/analytics";
+import { gaEvent, gaPageView, gaSetUserProperties, schoolViews, setAnalyticsPausedForPage, setInternalTraffic } from "../lib/analytics";
 import { getFaro } from "../lib/telemetry";
 import { trackEvent } from "../lib/track";
 import { countVisit, visitSource } from "../lib/visits";
@@ -188,9 +188,14 @@ export function AppShell() {
     const t = window.setTimeout(() => setGaHoldExpired(true), GA_HOLD_MS);
     return () => window.clearTimeout(t);
   }, []);
+  // Nothing about a visit to Localz goes to Google (lib/localz.ts): GA is
+  // switched off for as long as a Localz page is on screen, even if an
+  // earlier page in this visit loaded it.
+  useEffect(() => {
+    setAnalyticsPausedForPage(isLocalzPath(pathname));
+  }, [pathname]);
   useEffect(() => {
     if (((authLoading && !authTimedOut) || schoolsLoading) && !gaHoldExpired) return;
-    // Nothing about a visit to Localz goes to Google (lib/localz.ts).
     if (isLocalzPath(pathname)) return;
     const key = pathname + search;
     if (lastGaView.current === key) return;
