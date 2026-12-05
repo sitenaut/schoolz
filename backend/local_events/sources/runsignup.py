@@ -41,7 +41,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .base import RawEvent, Source
+from .base import RawEvent, Source, listed_through
 
 API_URL = "https://runsignup.com/Rest/races"
 _UA = "schoolz-local-events/1.0"
@@ -210,6 +210,7 @@ class RunSignupSource(Source):
 
     async def fetch(self) -> list[RawEvent]:
         today = datetime.now(ZoneInfo(_DEFAULT_TZ)).date()
+        self.listed_until = None
         races: list = []
         async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": _UA}) as client:
             for page in range(1, _MAX_PAGES + 1):
@@ -233,6 +234,8 @@ class RunSignupSource(Source):
                     raise ValueError(f"no 'races' list in the RunSignup response: {str(payload)[:200]}")
                 races.extend(payload["races"])
                 if len(payload["races"]) < _PAGE_SIZE:
+                    # The last page, not _MAX_PAGES: every race in the window.
+                    self.listed_until = listed_through(today + timedelta(days=self.days_ahead))
                     break
         return parse_races(
             {"races": races},

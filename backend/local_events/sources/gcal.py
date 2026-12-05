@@ -111,6 +111,9 @@ class GoogleCalendarSource(Source):
             )
         data = resp.json()
         cal_name = data.get("summary") or calendar_id
+        if data.get("nextPageToken"):
+            # More than maxResults in the window: only the first page is read.
+            self._truncated = True
 
         items = data.get("items") or []
         out: list[RawEvent] = []
@@ -147,6 +150,10 @@ class GoogleCalendarSource(Source):
         return out
 
     async def fetch(self) -> list[RawEvent]:
+        self.listed_until = None
+        self._truncated = False
+        # Taken before any request, so it's no later than any request's timeMax.
+        until = datetime.now(tz=_ET) + timedelta(days=30 * self.months_ahead)
         async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
             all_events: list[RawEvent] = []
             seen_ids: set[str] = set()
@@ -166,4 +173,6 @@ class GoogleCalendarSource(Source):
         if failures and len(failures) == len(self.calendar_ids):
             raise RuntimeError("; ".join(failures))
         self.partial_failures = failures
+        if not failures and not self._truncated:
+            self.listed_until = until
         return all_events

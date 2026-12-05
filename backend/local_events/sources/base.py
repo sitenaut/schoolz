@@ -1,10 +1,21 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from datetime import datetime
+from datetime import date, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
+
+_ET = ZoneInfo("America/New_York")
+
+
+def listed_through(last_day: date) -> datetime:
+    """`Source.listed_until` for a query whose window ends on `last_day`: the
+    start of that day, Eastern. Earlier than the window's real end whichever
+    zone the site reads the date in, and whether or not it counts the last
+    day, so a boundary misread can only leave an event, never remove one."""
+    return datetime.combine(last_day, time.min, _ET)
 
 
 class RawEvent(BaseModel):
@@ -48,6 +59,14 @@ class Source(ABC):
     # failed while the rest fetched fine - set by fetch(), surfaced by the
     # pipeline as a partial failure so the run still goes WARNING.
     partial_failures: list[str] = []
+    # Set by fetch() only when it knows it got every event the site lists from
+    # now until this moment: a dated API query that paged to its own end. The
+    # pipeline then removes this source's stored events starting before it
+    # that the site no longer lists (a cancelled or withdrawn event otherwise
+    # stayed on /local and in the chatbot until its date passed). Leave it None
+    # when the list can be partial - an RSS feed's latest items, a search, a
+    # page cap reached - since nothing could then be safely removed.
+    listed_until: datetime | None = None
 
     @abstractmethod
     async def fetch(self) -> list[RawEvent]:  # pragma: no cover — abstract

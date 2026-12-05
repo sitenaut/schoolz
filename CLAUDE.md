@@ -133,6 +133,7 @@ Docs:
 
 - **`docs/LOCAL_EVENTS_SOURCES.md`** — `/local` community events (`backend/local_events/`, a port of billz's pipeline; public, no auth).
   - **Deleting a job, or removing a source from its params, deletes that source's events.** `prune.SOURCE_KEYS` must list every `*_sources` key.
+  - A source that sets `listed_until` has its withdrawn events removed each refresh: set it only when `fetch()` got the site's whole list for that window.
   - `/local` filters by distance, and an event with no position shows at every radius: a feed that never states a venue needs a `location` on its source entry.
 - **`docs/LOCALZ_DESIGN.md`** — Localz community resources (`backend/resources/`, jobs `resources.refresh` and `resources.childcarenj`, public `/resources` API); design, data sources, privacy rules.
   - A scraper adapter writes listing fields only through `resources/ownership.apply_source_fields`: a plain `setattr` silently overwrites what a provider set on a claimed record (and refills a confidential listing's address).

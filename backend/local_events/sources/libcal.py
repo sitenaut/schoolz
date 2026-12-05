@@ -88,6 +88,8 @@ class LibCalSource(Source):
         now = datetime.now(ET)
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         horizon = now + timedelta(days=self.days_ahead)
+        self.listed_until = None
+        complete = True
         rows: list[dict] = []
         async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": _UA}) as client:
             for page in range(1, self.max_pages + 1):
@@ -108,6 +110,10 @@ class LibCalSource(Source):
                 last = _local(batch[-1].get("startdt"))
                 if last and last > horizon:
                     break
+            else:
+                complete = False  # stopped by max_pages, not by the list's end
+        if complete:
+            self.listed_until = horizon
 
         out: list[RawEvent] = []
         for row in rows:
