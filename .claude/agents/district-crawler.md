@@ -52,7 +52,7 @@ End with exactly one fenced JSON block, nothing after it:
     {"field": "absence_phone", "value": "...", "confidence": "confirmed|inferred|not_published", "evidence": "<url>"}
   ],
   "needs_verification": ["things a scan run must prove, e.g. 'SchoolCafe shortname X matches 3 of 4 schools'"],
-  "gaps": ["one line each, for docs/DATA_GAPS.md"],
+  "gaps": ["one line each; start a line with 'todo:' when someone can act on it or should check it again (it becomes an issue, not a line in docs/DATA_GAPS.md)"],
   "new_platform_notes": ["any shape not already in the guide or platform files"]
 }
 ```
