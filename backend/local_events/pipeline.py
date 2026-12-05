@@ -458,6 +458,45 @@ async def _drop_excluded_stored(db: AsyncSession, source_name: str, patterns) ->
     return len(ids)
 
 
+# A complete list that leaves out more than half of a source's stored upcoming
+# events in its window is held back: a site that suddenly lists far less has
+# more likely changed (a broken filter, a new id scheme) than cancelled half
+# its calendar. A handful is always believed, so a small source can lose one.
+_VANISHED_SHARE = 0.5
+_VANISHED_ALWAYS = 3
+
+
+async def _remove_vanished(
+    db: AsyncSession, listed: dict[str, tuple[datetime, set[str]]], touched: set[str]
+) -> tuple[dict[str, int], dict[str, str]]:
+    """Deletes each listed source's upcoming events, up to its `listed_until`,
+    that its complete list (`Source.listed_until`) no longer has. A row any
+    source matched this run stays: another feed's copy of the same event is
+    merged into the first one stored, under that one's source. Returns
+    (removed per source, held per source with why)."""
+    now = datetime.now(UTC)
+    removed: dict[str, int] = {}
+    held: dict[str, str] = {}
+    for name, (until, ids) in listed.items():
+        rows = (
+            await db.execute(
+                select(Event.id, Event.source_event_id).where(
+                    Event.source == name, Event.start_time >= now, Event.start_time < until
+                )
+            )
+        ).all()
+        gone = [row.id for row in rows if row.source_event_id not in ids and row.id not in touched]
+        if not gone:
+            continue
+        if len(gone) > max(_VANISHED_ALWAYS, len(rows) * _VANISHED_SHARE):
+            held[name] = f"{len(gone)} of {len(rows)} upcoming events no longer listed; none removed"
+            logger.warning("event_vanished_held", extra={"source": name, "gone": len(gone), "stored": len(rows)})
+            continue
+        await db.execute(delete(Event).where(Event.id.in_(gone)))
+        removed[name] = len(gone)
+    return removed, held
+
+
 def _tagged_schools(source) -> set[str]:
     """The school slugs a source can put on its events (RawEvent.school_slug):
     a Ludus page's label map, a theatre site's one school."""
@@ -491,6 +530,12 @@ async def run_pipeline(db: AsyncSession, params: dict) -> dict:
     # summary in Scans said "failed" with no way to tell a one-off timeout
     # from a site that changed.
     source_errors: dict[str, str] = {}
+    # Sources whose fetch returned their whole list (Source.listed_until), with
+    # the ids on it: the window end and what's still listed in it.
+    listed: dict[str, tuple[datetime, set[str]]] = {}
+    # Every stored row a source matched this run, by id.
+    touched: set[str] = set()
+    names = [source.name for source in sources]
 
     for source_index, source in enumerate(sources):
         try:
@@ -513,6 +558,12 @@ async def run_pipeline(db: AsyncSession, params: dict) -> dict:
             partial_failures[source.name] = list(source.partial_failures)
             unsettled_schools |= _tagged_schools(source)
         school_tagged_raws.extend(raw for raw in raws if raw.school_slug)
+        until = getattr(source, "listed_until", None)
+        # Not when part of it failed, when it came back empty (more often a
+        # site change than a calendar with nothing on it), or when two entries
+        # share the name (each would read the other's events as vanished).
+        if until is not None and raws and not getattr(source, "partial_failures", None) and names.count(source.name) == 1:
+            listed[source.name] = (until, {raw.source_event_id for raw in raws})
 
         for raw in raws:
             try:
@@ -540,6 +591,7 @@ async def run_pipeline(db: AsyncSession, params: dict) -> dict:
                     normalized = {**normalized, "latitude": existing.latitude, "longitude": existing.longitude}
                 for k, v in normalized.items():
                     setattr(existing, k, v)
+                touched.add(existing.id)
                 updated += 1
                 continue
 
@@ -547,6 +599,7 @@ async def run_pipeline(db: AsyncSession, params: dict) -> dict:
             dup = await find_duplicate(db, normalized)
             if dup is not None:
                 merge_into(dup, normalized)
+                touched.add(dup.id)
                 updated += 1
                 continue
 
@@ -571,6 +624,10 @@ async def run_pipeline(db: AsyncSession, params: dict) -> dict:
             }
         )
 
+    # After every source, so a row another feed matched later in the run stays.
+    vanished, vanished_held = await _remove_vanished(db, listed, touched)
+    await db.commit()
+
     summary = {
         "sources": len(sources),
         "fetched": fetched,
@@ -581,6 +638,10 @@ async def run_pipeline(db: AsyncSession, params: dict) -> dict:
     }
     if excluded:
         summary["excluded"] = excluded
+    if vanished:
+        summary["vanished"] = vanished
+    if vanished_held:
+        summary["vanished_held"] = vanished_held
     if partial_failures:
         summary["partial_failures"] = partial_failures
     if source_errors:

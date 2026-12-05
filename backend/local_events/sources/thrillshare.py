@@ -18,14 +18,14 @@ under a bare title is read too.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
 
 from services import apptegy
 
-from .base import RawEvent, Source
+from .base import RawEvent, Source, listed_through
 from .event_pages import EventPageSource, Post, read_posts
 from .theatre import page_text
 
@@ -59,8 +59,14 @@ class ThrillshareSource(Source):
 
     async def fetch(self) -> list[RawEvent]:
         self.partial_failures = []
-        calendar = await self._calendar()
+        self.listed_until = None
+        today = datetime.now(_ET).date()
+        calendar = await self._calendar(today)
         if not self.live_feed:
+            # The calendar API answers the whole window in one unpaginated
+            # call. Not with the Live Feed: its events come from recent posts
+            # only, so an older post's event is missing from every run.
+            self.listed_until = listed_through(today + timedelta(days=self.days_ahead))
             return calendar
         try:
             posted = await self._live_feed()
@@ -100,8 +106,7 @@ class ThrillshareSource(Source):
             today=now.date(), failures=self.partial_failures,
         )
 
-    async def _calendar(self) -> list[RawEvent]:
-        today = datetime.now(_ET).date()
+    async def _calendar(self, today: date) -> list[RawEvent]:
         events = await apptegy.fetch_events(self.org_id, today, today + timedelta(days=self.days_ahead))
         return [
             RawEvent(

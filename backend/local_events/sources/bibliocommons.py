@@ -90,6 +90,8 @@ class BiblioCommonsSource(Source):
 
     async def fetch(self) -> list[RawEvent]:
         horizon = datetime.now(ET) + timedelta(days=self.days_ahead)
+        self.listed_until = None
+        complete = True
         events: dict[str, dict] = {}
         locations: dict[str, dict] = {}
         types: dict[str, dict] = {}
@@ -111,6 +113,10 @@ class BiblioCommonsSource(Source):
                 last = _local(((events.get(ids[-1]) or {}).get("definition") or {}).get("start"))
                 if last and last > horizon:
                     break
+            else:
+                complete = False  # stopped by max_pages, not by the list's end
+        if complete:
+            self.listed_until = horizon
 
         out: list[RawEvent] = []
         for eid in order:
