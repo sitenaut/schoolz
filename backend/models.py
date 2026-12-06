@@ -1993,6 +1993,9 @@ class ResourceService(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     detail_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the source first answered "no such page" for this record's own
+    # page, cleared when the page reads again (resources/refresh.py).
+    detail_gone_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Consecutive complete list crawls that didn't include this record.
     missed_crawls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     raw: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

@@ -55,6 +55,10 @@ class Blocked(Exception):
     Stop for this run; never retry harder."""
 
 
+class Gone(Exception):
+    """NJ 211 has no page for this record any more (404/410)."""
+
+
 # ---- parsing --------------------------------------------------------------
 
 
@@ -311,6 +315,8 @@ class NJ211Client:
     async def _get(self, path: str) -> httpx.Response:
         if path.startswith("/api/") or path.startswith("/admin/"):
             raise ValueError(f"refusing to request {path}: disallowed by robots.txt")
+        if self._http is None:
+            raise RuntimeError("NJ211Client is used inside `async with`")
         if self._last_request is not None:
             wait = self.delay - (self._clock() - self._last_request)
             if wait > 0:
@@ -348,5 +354,7 @@ class NJ211Client:
         if not re.fullmatch(r"[0-9A-Za-z-]{8,64}", record_id or ""):
             raise ValueError(f"not an NJ 211 record id: {record_id!r}")
         resp = await self._get(f"/search/{record_id}")
+        if resp.status_code in (404, 410):
+            raise Gone(record_id)
         resp.raise_for_status()
         return parse_detail_page(resp.text, record_id)

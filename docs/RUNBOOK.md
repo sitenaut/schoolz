@@ -187,7 +187,17 @@ A run of this kind has been in flight for over an hour. Don't force-error it on
 a hunch - a long run that checkpoints is healthy. Look at the run's
 `last_progress_at` and the scheduler log for that job before touching it. The
 nightly `prerender.warm` is left out: it always runs over an hour, and has
-`schoolz-prerender-warm-stuck` instead.
+`schoolz-prerender-warm-stuck` instead. So is `resources.refresh`
+(`schoolz-resources-refresh-stuck`).
+
+### schoolz-resources-refresh-stuck
+The Localz refresh has been running for over 8 hours. Most days it takes about
+50 minutes; once a week it crawls NJ 211's whole list at 10 seconds a request,
+about 6.5 hours, and its result then says `list_crawl: complete`. Check the
+run's `last_progress_at` and `log_excerpt`
+(`scripts/schoolz-api.sh prod GET /scheduled-jobs/<id>/runs`): pages still
+being counted means the list has grown, not that the run is stuck. Never speed
+the crawl up (`docs/LOCALZ_DESIGN.md`).
 
 ### schoolz-prerender-warm-stuck
 The nightly prerender warm-up has been running for over 3 hours; it normally

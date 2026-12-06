@@ -24,6 +24,11 @@ WEEKLY_KINDS = frozenset({
     "preschool_team.scan",
     "transportation.scan",
     "hs_rotation.scan",
+    # A year's calendar file, replaced a few times a year. It was read every
+    # 12h with the calendar feeds until Finalsite's bot check began refusing
+    # the download on and off (2026-12-02): twice a day was 14 requests a
+    # week to a site that was challenging us, for a file that hadn't changed.
+    "district_calendar_pdf.scan",
 })
 
 # The per-school scans that were weekly and were still ~375 job-minutes a
