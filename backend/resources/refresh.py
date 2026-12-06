@@ -274,8 +274,9 @@ def _note_gone(row: ResourceService, now: datetime, summary: dict) -> None:
     if row.detail_gone_since is None:
         row.detail_gone_since = now
     elif row.detail_gone_since <= now - timedelta(days=GONE_AFTER_DAYS) and not row.provider_owned_fields:
-        row.status = "inactive"
-        summary["deactivated"] += 1
+        if row.status != ownership.HIDDEN:
+            row.status = "inactive"
+            summary["deactivated"] += 1
 
 
 async def _fetch_details(db: AsyncSession, client: nj211.NJ211Client, cfg: dict, summary: dict) -> None:
