@@ -48,8 +48,9 @@ def parse_fd_answer(text: str) -> str | None:
     themselves, or the address of the school's menu page, which carries them
     as tenantId, accountId and locationId."""
     text = (text or "").strip()
-    if re.fullmatch(r"\d+\s*/\s*\d+\s*/\s*\d+", text):
-        return "/".join(part.strip() for part in text.split("/"))
+    numbers = [part.strip() for part in text.split("/")]
+    if len(numbers) == 3 and all(n.isascii() and n.isdigit() for n in numbers):
+        return "/".join(numbers)
     found = []
     for name in _ID_PARAMS:
         match = re.search(rf"[?&#/]{name}=(\d+)", text, re.IGNORECASE)
