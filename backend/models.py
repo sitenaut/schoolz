@@ -1495,6 +1495,43 @@ class SchoolDocument(Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class Check(Base):
+    """One question a person has to answer by looking: which menu on a
+    vendor's site is this school's, where a handbook went. A scan, an agent
+    or an admin opens it; someone with `checks.manage` answers it.
+
+    An answer writes only the field its kind names (services/checks.py), and
+    only after the app has tested it. `before`/`after` hold that field's
+    value either side of the write, so an answer can be undone: a school edit
+    keeps no history of its own. `evidence` is what the test showed the
+    person when they confirmed."""
+
+    __tablename__ = "checks"
+    __table_args__ = (Index("ix_checks_status_created", "status", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    school_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("schools.id", ondelete="CASCADE"), nullable=True, index=True)
+    # open | waiting (answered, needs an admin's approval) | applied | cant_find | closed
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    # From whoever opened it: what was tried, where to look.
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The issue that tracks it, when there is one.
+    issue_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    answer: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    answer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    answered_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reverted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+
 class SaccProgram(Base):
     """School-Age Child Care (before/after-school care) info for one school
     - only exists for schools that actually host it. Confirmed real

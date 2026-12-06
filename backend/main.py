@@ -46,6 +46,7 @@ from routers import budgets as budgets_router  # noqa: E402
 from routers import calendar as calendar_router  # noqa: E402
 from routers import capture_devices as capture_devices_router  # noqa: E402
 from routers import chat as chat_router  # noqa: E402
+from routers import checks as checks_router  # noqa: E402
 from routers import class_years as class_years_router  # noqa: E402
 from routers import community_submissions as community_submissions_router  # noqa: E402
 from routers import contact_messages as contact_messages_router  # noqa: E402
@@ -350,6 +351,7 @@ app.include_router(survey_router.router)
 app.include_router(analytics_router.router)
 app.include_router(chat_router.router)
 app.include_router(admin_chatbot_router.router)
+app.include_router(checks_router.router)
 app.include_router(data_audit_router.router)
 app.include_router(data_audit_router.public_router)
 

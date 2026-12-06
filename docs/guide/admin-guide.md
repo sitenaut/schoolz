@@ -72,6 +72,7 @@ The tabs appear in this order. "Who sees it" uses the permission names exactly a
 | **Support** | Backpack Capture update logs | **Backpack Capture support** (view) |
 | **Submissions** | Flyers and links the public uploads | **Community submissions** (view) |
 | **Localz** | Review Localz listings from providers | **Localz provider listings** (view) |
+| **Checks** | Answer the questions that need a person to look something up, such as which menu on a vendor's site is a school's | **Data checks** (view) |
 | **Newsletters** | Newsletter pages schoolz reads | **Newsletters** (change) |
 | **Scans** | Every scheduled scan and its results | **Scheduled scans** (view) |
 | **Audit** | The data audit: how current each school's information is | **Data audit** (view) |
@@ -562,6 +563,7 @@ What each on-screen permission is called in the code, for when someone asks for 
 | Export config | Can view | `config.view` | **Import/export** tab (export) |
 | Data audit | Can view | `audit.view` | **Audit** tab |
 | Localz provider listings | Can view | `resources.view` | **Localz** tab |
+| Data checks | Can view | `checks.view` | **Checks** tab |
 | Schools & districts | Can change | `schools.manage` | School pages: hours, **Add a school** |
 | Newsletters | Can change | `newsletters.manage` | **Newsletters** tab |
 | Scheduled scans | Can change | `scans.manage` | Run, pause, edit and delete scans |
@@ -571,6 +573,7 @@ What each on-screen permission is called in the code, for when someone asks for 
 | Chatbot settings | Can change | `chatbot.manage` | **Save all changes**, **Compare** |
 | Data audit | Can change | `audit.manage` | Run scans and mark not published from the audit |
 | Localz provider listings | Can change | `resources.manage` | Approve, merge, reject, hide, edit and revert listings |
+| Data checks | Can change | `checks.manage` | Test and save an answer to a check, or say it couldn't be found. Opening, approving, undoing and closing a check need **Schools & districts** |
 | Seasonal guides | Can change | `seasonal.manage` | No admin screen uses it yet |
 | Import config (**Powerful**) | Can change | `config.manage` | **Import/export** tab (import) |
 
