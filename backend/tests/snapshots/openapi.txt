@@ -81,6 +81,36 @@ POST /admin/chatbot/compare
 GET /admin/chatbot/models
   query provider: string
   -> 200: list[string]
+GET /admin/checks
+  query status_in?: string | null
+  -> 200: list[CheckOut]
+POST /admin/checks
+  body: CheckIn
+  -> 201: CheckOut
+POST /admin/checks/{check_id}/answer
+  path check_id: string
+  body: AnswerIn
+  -> 200: CheckOut
+POST /admin/checks/{check_id}/approve
+  path check_id: string
+  -> 200: CheckOut
+POST /admin/checks/{check_id}/cant-find
+  path check_id: string
+  body: routers__checks__NoteIn
+  -> 200: CheckOut
+POST /admin/checks/{check_id}/close
+  path check_id: string
+  -> 200: CheckOut
+POST /admin/checks/{check_id}/reopen
+  path check_id: string
+  -> 200: CheckOut
+POST /admin/checks/{check_id}/revert
+  path check_id: string
+  -> 200: CheckOut
+POST /admin/checks/{check_id}/test
+  path check_id: string
+  body: TestIn
+  -> 200: object
 GET /admin/config/export
   -> 200: ConfigExport
 POST /admin/config/import
@@ -111,11 +141,11 @@ GET /admin/resources/changes
   -> 200: list[ChangeOut]
 POST /admin/resources/changes/{change_id}/approve
   path change_id: string
-  body: NoteIn
+  body: routers__admin_resources__NoteIn
   -> 200: ChangeOut
 POST /admin/resources/changes/{change_id}/reject
   path change_id: string
-  body: NoteIn
+  body: routers__admin_resources__NoteIn
   -> 200: ChangeOut
 GET /admin/resources/federal-recipients
   query kind?: string
@@ -1036,6 +1066,7 @@ AddressIn { address?: string | null, city?: string | null, counties?: list[strin
 AdminListingOut { address: string | null, address_kind: string | null, alert: string | null, can_delete: boolean, city: string | null, closure: ClosureOut | null, cost_kind: string | null, delivery: string | null, description: string | null, eligibility_text: string | null, email: string | null, fees: string | null, hidden_at: string(date-time) | null, hidden_note: string | null, hours: object | null, hours_text: string | null, id: string, languages: list[string], last_assured_on: string(date) | null, location_name: string | null, name: string, organization_name: string | null, pending_changes: list[PendingChangeOut], phone: string | null, postal_code: string | null, required_documents: list[string], role: string, service_areas: list[string], signup: object | null, source: string, status: string, types: list[string], verified: boolean, verify_by_email: string | null, ways_to_help: object | null, website: string | null, week_hours: object | null }
 AdminUserOut { created_at: string | null, email: string, id: string, is_admin: boolean, role_ids: list[string], username: string }
 AnnouncementOut { body: string | null, course_key: string, course_name: string | null, id: string, link: string | null, posted_date: string | null, posted_raw: string | null, teacher_emails: list[string], teacher_name: string | null, title: string }
+AnswerIn { answer: string, note?: string | null }
 ApiKeyCreated { created_at: string(date-time), created_by_email: string | null, expires_at: string(date-time) | null, id: string, key: string, key_prefix: string, last_used_at: string(date-time) | null, name: string, permissions: list[string] }
 ApiKeyIn { expires_in_days?: integer | null, name: string, permissions: list[string] }
 ApiKeyOut { created_at: string(date-time), created_by_email: string | null, expires_at: string(date-time) | null, id: string, key_prefix: string, last_used_at: string(date-time) | null, name: string, permissions: list[string] }
@@ -1100,6 +1131,9 @@ ChatRequest { escalated?: boolean, history?: list[ChatMessage], message: string 
 ChatResponse { escalated: boolean, history: list[ChatMessage], model: string | null, reply: string }
 ChatbotAdminOut { providers: list[ProviderStatus], settings: ChatbotSettings }
 ChatbotSettings { anonymous?: AudienceConfig, prices?: dict[ModelPrice], signed_in?: AudienceConfig }
+CheckIn { issue_url?: string | null, kind: string, note?: string | null, school: string }
+CheckOut { after: object | null, answer: object | null, answer_note: string | null, answered_at: string(date-time) | null, answered_by: string | null, applied_at: string(date-time) | null, before: object | null, created_at: string(date-time), evidence: object | null, id: string, issue_url: string | null, kind: string, kind_label: string, note: string | null, question: string, reverted_at: string(date-time) | null, school: CheckSchoolOut | null, status: string }
+CheckSchoolOut { district_name: string | null, district_website_url: string | null, id: string, name: string, slug: string, website_url: string | null }
 ChecklistIn { checklist: dict[boolean] }
 ChildCourseGradeOut { course_code: string, course_name: string | null, course_section: string, grade_percent: number | null, last_grade_posted: string | null, marking_period: string }
 ChildGradeEntryOut { category: string | null, course_code: string, course_name: string | null, course_section: string, description: string | null, external_uid: string, graded_at?: string(date-time) | null, is_updated: boolean, marking_period: string | null, percent: number | null, score_earned: number | null, score_possible: number | null, status: string | null, title: string, weekday_date: string }
@@ -1236,7 +1270,6 @@ NearbyOut { points: list[list[any]] }
 NextOpenOut { on: string(date), times: string }
 NextRotationOut { blocks: list[string] | null, label: string, long_blocks: boolean, rotation_day: string }
 NotPublishedIn { note?: string | null }
-NoteIn { note?: string | null }
 NotificationOut { created_at: string(date-time), id: string, message: string, read_at: string(date-time) | null, student_id: string | null, type: string }
 NowBlockOut { course_name: string, is_current: boolean, minutes_in: integer | null, minutes_left: integer | null, period: string, period_number: string | null, room: string | null, teacher: string | null, teacher_emails?: list[string], time_end: string | null, time_start: string | null }
 PageViewIn { path: string, source?: string | null }
@@ -1345,6 +1378,7 @@ SurveySummaryOut { average_satisfaction: number | null, top_pain_points: list[ob
 TestFetchIn { kind: string, params: object, verbose?: boolean }
 TestFetchOut { kind: string, sources: list[TestFetchSourceResult] }
 TestFetchSourceResult { error: string | null, event_count: integer, excluded_count?: integer, first_entry_fields?: dict[string] | null, name: string, sample_titles: list[string], source_type?: string | null, status: string, url: string | null }
+TestIn { answer: string }
 TodayContactOut { email: string | null, label: string, name: string, phone: string | null, role: string }
 TodayCurrentClassOut { course_name?: string | null, end_label?: string | null, first_name: string, minutes_left?: integer | null, minutes_until_next?: integer | null, next_course_name?: string | null, next_start_label?: string | null, period_name?: string | null, room?: string | null, start_label?: string | null, status: string, student_id: string, teacher?: string | null }
 TodayDayOffOut { date: string, label: string | null }
@@ -1371,3 +1405,5 @@ UsersPageOut { items: list[AdminUserOut], total: integer }
 ValidationError { ctx?: object, input?: any, loc: list[string | integer], msg: string, type: string }
 WaysToHelp { donations?: list[string], volunteer_how?: string | null, volunteer_roles?: list[string], volunteer_url?: string | null, wishlist_url?: string | null }
 WhoCanCome { age_max?: integer | null, age_min?: integer | null, counties?: list[string], families_with_children?: boolean, low_income?: boolean, note?: string | null, open_to_anyone?: boolean, seniors?: boolean }
+routers__admin_resources__NoteIn { note?: string | null }
+routers__checks__NoteIn { note: string }

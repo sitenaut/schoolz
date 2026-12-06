@@ -33,7 +33,9 @@ _MIN_DAYS_FOR_STANDING = 5
 
 def parse_location(value: str) -> tuple[str, str, str] | None:
     parts = [p.strip() for p in (value or "").split("/")]
-    return tuple(parts) if len(parts) == 3 and all(p.isdigit() for p in parts) else None
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    return parts[0], parts[1], parts[2]
 
 
 def calendar_url(tenant: str, account: str, location: str, meal_period_id: int) -> str:
@@ -103,9 +105,10 @@ def _month_spans(start: date, end: date) -> list[tuple[date, date]]:
     return spans
 
 
-async def fetch_entrees(client: httpx.AsyncClient, location: tuple[str, str, str], meal_period_id: int, start: date, end: date) -> dict[date, list[str]]:
+async def _fetch_rows(client: httpx.AsyncClient, location: tuple[str, str, str], meal_period_id: int, start: date, end: date) -> list[tuple[date, dict]]:
+    """The endpoint's day rows inside the window, each with its date."""
     tenant, account, loc = location
-    out: dict[date, list[str]] = {}
+    out: list[tuple[date, dict]] = []
     for span_start, span_end in _month_spans(start, end):
         resp = await client.get(
             _MEALS_URL.format(tenant=tenant),
@@ -129,5 +132,31 @@ async def fetch_entrees(client: httpx.AsyncClient, location: tuple[str, str, str
             except (KeyError, TypeError, ValueError):
                 continue
             if start <= day <= end:
-                out[day] = entrees(row.get("xmlMenuRecipes")) or entrees_from_list(row.get("allMenuRecipes"))
+                out.append((day, row))
     return out
+
+
+def _row_entrees(row: dict) -> list[str]:
+    return entrees(row.get("xmlMenuRecipes")) or entrees_from_list(row.get("allMenuRecipes"))
+
+
+async def fetch_entrees(client: httpx.AsyncClient, location: tuple[str, str, str], meal_period_id: int, start: date, end: date) -> dict[date, list[str]]:
+    return {day: _row_entrees(row) for day, row in await _fetch_rows(client, location, meal_period_id, start, end)}
+
+
+async def fetch_preview(client: httpx.AsyncClient, location: tuple[str, str, str], meal_period_id: int, start: date, end: date) -> dict | None:
+    """What the site says a location is, and its menu for the window: the
+    account's own name (the school's, or the district's when one account
+    holds every school), the menu's name and grades when it gives them, and
+    each day's entrées. None when the site has no menu for these ids, which
+    is also its answer for a pair that doesn't exist."""
+    rows = await _fetch_rows(client, location, meal_period_id, start, end)
+    if not rows:
+        return None
+    first = rows[0][1]
+    return {
+        "account_name": (first.get("accountName") or "").strip() or None,
+        "menu_name": (first.get("altMenuName") or "").strip() or None,
+        "grades": (first.get("gradeRanges") or "").strip() or None,
+        "days": day_descriptions({day: _row_entrees(row) for day, row in rows}),
+    }

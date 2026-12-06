@@ -38,6 +38,7 @@ const ProviderListingPage = lazyPage(() => import("./pages/localz/providers/Prov
 const LocalzReviewPage = lazyPage(() => import("./pages/LocalzReviewPage").then((m) => m.LocalzReviewPage));
 const LocalzReviewDetailPage = lazyPage(() => import("./pages/LocalzReviewDetailPage").then((m) => m.LocalzReviewDetailPage));
 const LocalzListingAdminPage = lazyPage(() => import("./pages/LocalzListingAdminPage").then((m) => m.LocalzListingAdminPage));
+const ChecksPage = lazyPage(() => import("./pages/ChecksPage").then((m) => m.ChecksPage));
 const SeasonalPage = lazyPage(() => import("./pages/SeasonalPage").then((m) => m.SeasonalPage));
 const LoginPage = lazyPage(() => import("./pages/LoginPage").then((m) => m.LoginPage));
 const RegisterPage = lazyPage(() => import("./pages/RegisterPage").then((m) => m.RegisterPage));
@@ -322,6 +323,7 @@ export function Routed() {
           <Route path="resources/onboarding" element={<RequireAdmin permission="resources.view"><LocalzReviewPage /></RequireAdmin>} />
           <Route path="resources/onboarding/:requestId" element={<RequireAdmin permission="resources.view"><LocalzReviewDetailPage /></RequireAdmin>} />
           <Route path="resources/listings/:serviceId" element={<RequireAdmin permission="resources.view"><LocalzListingAdminPage /></RequireAdmin>} />
+          <Route path="checks" element={<RequireAdmin permission="checks.view"><ChecksPage /></RequireAdmin>} />
           <Route path="users" element={<RequireAdmin superOnly><UsersRolesPage /></RequireAdmin>} />
           <Route path="api-keys" element={<RequireAdmin superOnly><ApiKeysPage /></RequireAdmin>} />
           <Route path="api-keys/approve" element={<RequireAdmin superOnly><ApproveApiKeyPage /></RequireAdmin>} />

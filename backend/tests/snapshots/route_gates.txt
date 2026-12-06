@@ -22,6 +22,15 @@ GET    /admin/chatbot  perm:chatbot.view
 PUT    /admin/chatbot  perm:chatbot.manage
 POST   /admin/chatbot/compare  perm:chatbot.manage
 GET    /admin/chatbot/models  perm:chatbot.view
+GET    /admin/checks  perm:checks.view
+POST   /admin/checks  perm:schools.manage
+POST   /admin/checks/{check_id}/answer  perm:checks.manage
+POST   /admin/checks/{check_id}/approve  perm:schools.manage
+POST   /admin/checks/{check_id}/cant-find  perm:checks.manage
+POST   /admin/checks/{check_id}/close  perm:schools.manage
+POST   /admin/checks/{check_id}/reopen  perm:schools.manage
+POST   /admin/checks/{check_id}/revert  perm:schools.manage
+POST   /admin/checks/{check_id}/test  perm:checks.manage
 GET    /admin/config/export  perm:config.view
 POST   /admin/config/import  perm:config.manage
 GET    /admin/config/results  perm:config.view

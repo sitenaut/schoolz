@@ -42,6 +42,7 @@ PERMISSIONS: tuple[Permission, ...] = (
         "See the Localz onboarding and change-review queues, including confidential addresses submitted for verification.",
         "read",
     ),
+    Permission("checks.view", "Data checks", "See the questions waiting for a person to look something up, and how each was answered.", "read"),
     # Write: change things. Each implies the matching read permission.
     Permission("schools.manage", "Schools & districts", "Create/edit schools, districts and high-school class pages; run their scans.", "write"),
     Permission("newsletters.manage", "Newsletters", "Add, edit, re-run and delete Smore newsletter sources.", "write"),
@@ -55,6 +56,12 @@ PERMISSIONS: tuple[Permission, ...] = (
         "resources.manage",
         "Localz provider listings",
         "Approve, merge or reject Localz listings, review held edits, verify providers by phone, revert changes.",
+        "write",
+    ),
+    Permission(
+        "checks.manage",
+        "Data checks",
+        "Answer a check: enter what was found, test it and save it. An answer changes only the one thing its check asks about.",
         "write",
     ),
     Permission("seasonal.manage", "Seasonal guides", "Add, edit and delete the seasonal guide links and attractions (haunts, light shows, Santa) behind the season badge.", "write"),
