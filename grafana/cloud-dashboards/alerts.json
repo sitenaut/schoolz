@@ -1184,7 +1184,79 @@
               "datasourceUid": "${DS_METRICS}",
               "model": {
                 "refId": "A",
-                "expr": "max by (job_kind) (schoolz_job_in_flight{service_namespace=\"schoolz\", job_kind!=\"prerender.warm\"})",
+                "expr": "max by (job_kind) (schoolz_job_in_flight{service_namespace=\"schoolz\", job_kind!~\"prerender.warm|resources.refresh\"})",
+                "instant": true,
+                "editorMode": "code"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "reducer": "last",
+                "expression": "A",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "schoolz-resources-refresh-stuck",
+          "title": "schoolz: the Localz refresh has run over 8 hours",
+          "condition": "C",
+          "for": "8h",
+          "labels": {
+            "app": "schoolz",
+            "tier": "ticket",
+            "kind": "symptom",
+            "component": "scans",
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "The Localz refresh (resources.refresh) has been in flight for over 8 hours",
+            "description": "Most days it takes about 50 minutes. Once a week it crawls NJ 211's whole list, about 2,300 requests 10 seconds apart, which takes about 6.5 hours and is not stuck. Eight hours is past either.",
+            "runbook_url": "${RUNBOOK_URL}#schoolz-resources-refresh-stuck",
+            "dashboard_url": "${GRAFANA_URL}/d/schoolz-scans"
+          },
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "orgId": 1,
+          "folderUID": "schoolz",
+          "ruleGroup": "schoolz-ticket",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "${DS_METRICS}",
+              "model": {
+                "refId": "A",
+                "expr": "max(schoolz_job_in_flight{service_namespace=\"schoolz\", job_kind=\"resources.refresh\"})",
                 "instant": true,
                 "editorMode": "code"
               }

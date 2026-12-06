@@ -271,7 +271,10 @@ PRERENDER = sel(API, 'http_route="/prerender"')
 # The nightly prerender warm-up (scheduler/jobs/prerender_warm.py) always runs
 # over an hour, and its renders reach the API like visitors' pages do.
 WARM_UP = 'job_kind="prerender.warm"'
-NOT_WARM_UP = 'job_kind!="prerender.warm"'
+# The Localz refresh is long by design too: once a week it crawls NJ 211's
+# whole list at 10 s a request, about 6.5 hours, and it has its own limit.
+LOCALZ_REFRESH = 'job_kind="resources.refresh"'
+ORDINARY_JOBS = 'job_kind!~"prerender.warm|resources.refresh"'
 HTTP = "http_server_request_duration_seconds"
 # The latency SLO counts only GETs a person waited on. A page rendered for a
 # crawler makes the same calls a visitor's page does, and the nightly warm-up
@@ -402,12 +405,22 @@ def rules() -> list:
         ),
         prom(
             "schoolz-job-stuck", "schoolz: a scan has been running for over an hour",
-            f"max by (job_kind) (schoolz_job_in_flight{sel(NOT_WARM_UP)})", 0, range_s=600,
+            f"max by (job_kind) (schoolz_job_in_flight{sel(ORDINARY_JOBS)})", 0, range_s=600,
             tier="ticket", kind="symptom", component="scans", for_="1h",
             summary="A {{ $labels.job_kind }} run has been in flight for over an hour",
             description="The reaper clears runs with no progress after 45 minutes, so one still in flight "
                         "is either checkpointing slowly or holding a concurrency slot. Look for real "
                         "evidence before force-erroring it.",
+            dashboard="schoolz-scans",
+        ),
+        prom(
+            "schoolz-resources-refresh-stuck", "schoolz: the Localz refresh has run over 8 hours",
+            f"max(schoolz_job_in_flight{sel(LOCALZ_REFRESH)})", 0, range_s=600,
+            tier="ticket", kind="symptom", component="scans", for_="8h",
+            summary="The Localz refresh (resources.refresh) has been in flight for over 8 hours",
+            description="Most days it takes about 50 minutes. Once a week it crawls NJ 211's whole "
+                        "list, about 2,300 requests 10 seconds apart, which takes about 6.5 hours and "
+                        "is not stuck. Eight hours is past either.",
             dashboard="schoolz-scans",
         ),
         prom(

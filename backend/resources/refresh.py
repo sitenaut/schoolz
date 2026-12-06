@@ -10,7 +10,10 @@ Two phases with different cadences, so one daily job stays cheap:
   an error or a block would otherwise deactivate everything it didn't
   reach. Two complete crawls in a row without a record make it inactive.
 - **Details**, every run, up to `max_details_per_run`: never-fetched
-  records first, then any not fetched in `detail_refresh_days`.
+  records first, then any not fetched in `detail_refresh_days`. A record
+  whose own page answers 404 is asked again each run, and retired once the
+  page has been gone `GONE_AFTER_DAYS`: NJ 211 can go on listing a record
+  it has taken down, so the list crawl alone never retires it.
 
 Commits after every page and every few details, and checkpoints progress,
 so a long throttled run (10 s a request) is never one huge transaction and
@@ -42,6 +45,9 @@ DEFAULT_TAXONOMY_ROOTS = ["B", "D", "F", "H", "L", "N", "P", "R", "T"]
 
 DETAIL_COMMIT_EVERY = 10
 INACTIVE_AFTER_MISSED_CRAWLS = 2
+# A page can be down for a day while a record is edited; a week of 404s is
+# the source saying the record is gone.
+GONE_AFTER_DAYS = 7
 
 
 def _now() -> datetime:
@@ -146,6 +152,8 @@ async def _upsert_listing(db: AsyncSession, orgs: _Orgs, results: list[dict], no
                 # record stays on show.
                 row.summary_hash = digest
                 row.detail_fetched_at = None
+                # The source edited it, so its page gets a fresh look.
+                row.detail_gone_since = None
                 summary["changed"] += 1
             row.last_seen_at = now
             row.missed_crawls = 0
@@ -153,7 +161,10 @@ async def _upsert_listing(db: AsyncSession, orgs: _Orgs, results: list[dict], no
                 # A new list, not an in-place append: SQLAlchemy only notices
                 # an ARRAY change on assignment.
                 row.listed_in_counties = [*(row.listed_in_counties or []), county]
-            if row.status not in ("active", ownership.HIDDEN):
+            # A record retired because its page is gone stays retired while
+            # the search still lists it unchanged: reactivating it here
+            # would put it back on show for a week after every list crawl.
+            if row.status not in ("active", ownership.HIDDEN) and row.detail_gone_since is None:
                 row.status = "active"
                 summary["reactivated"] += 1
     summary["listed"] += len(results)
@@ -250,7 +261,21 @@ async def _apply_detail(db: AsyncSession, orgs: _Orgs, row: ResourceService, rec
     if row.address_kind != "confidential":
         row.raw = nj211.storable_raw(record)
     row.detail_fetched_at = now
+    row.detail_gone_since = None
     _derive(row)
+
+
+def _note_gone(row: ResourceService, now: datetime, summary: dict) -> None:
+    """The record's own page answered 404. Not a failure of ours, so not an
+    error: start the clock, and retire the listing once the page has been
+    gone GONE_AFTER_DAYS. A claimed listing stays up, as in _mark_missing:
+    its provider keeps it current now."""
+    summary["detail_gone"] += 1
+    if row.detail_gone_since is None:
+        row.detail_gone_since = now
+    elif row.detail_gone_since <= now - timedelta(days=GONE_AFTER_DAYS) and not row.provider_owned_fields:
+        row.status = "inactive"
+        summary["deactivated"] += 1
 
 
 async def _fetch_details(db: AsyncSession, client: nj211.NJ211Client, cfg: dict, summary: dict) -> None:
@@ -280,6 +305,9 @@ async def _fetch_details(db: AsyncSession, client: nj211.NJ211Client, cfg: dict,
             record = await client.detail(row.source_record_id)
         except nj211.Blocked:
             raise
+        except nj211.Gone:
+            _note_gone(row, _now(), summary)
+            continue
         except Exception as exc:  # noqa: BLE001
             summary["detail_failures"] += 1
             if len(summary["errors"]) < 20:
@@ -309,6 +337,7 @@ async def refresh_nj211(db: AsyncSession, cfg: dict, client: Any = None) -> dict
         "deactivated": 0,
         "details": 0,
         "detail_failures": 0,
+        "detail_gone": 0,
         "blocked": None,
         "errors": [],
     }

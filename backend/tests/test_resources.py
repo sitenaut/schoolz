@@ -151,6 +151,16 @@ async def test_requests_are_spaced_by_the_larger_of_our_delay_and_crawl_delay():
 
 
 @pytest.mark.anyio
+async def test_a_record_page_that_is_not_there_is_gone_not_an_error():
+    def handler(request):
+        return httpx.Response(404 if request.url.path.startswith("/search/") else 200, text="")
+
+    client, _ = _client(handler)
+    with pytest.raises(nj211.Gone):
+        await client.detail("3ac6cddb-0000-4000-8000-000000000000")
+
+
+@pytest.mark.anyio
 async def test_robots_disallowing_search_blocks_the_run():
     def handler(request):
         return httpx.Response(200, text="User-Agent: *\nDisallow: /search\n")
@@ -234,9 +244,10 @@ def _detail(record_id, org="Test Org"):
 
 
 class FakeNJ211:
-    def __init__(self, listings, block_after=None):
+    def __init__(self, listings, block_after=None, gone=()):
         self.listings = listings  # code -> list of results
         self.block_after = block_after
+        self.gone = set(gone)  # record ids whose own page answers 404
         self.requests = 0
         self.detail_ids: list[str] = []
 
@@ -252,6 +263,8 @@ class FakeNJ211:
 
     async def detail(self, record_id):
         self.detail_ids.append(record_id)
+        if record_id in self.gone:
+            raise nj211.Gone(record_id)
         return _detail(record_id)
 
 
@@ -319,6 +332,81 @@ async def test_records_go_inactive_after_two_complete_crawls_without_them(only_t
         summary = await refresh_nj211(db, _cfg(), client=FakeNJ211({"B": [_listing(keep), _listing(gone)]}))
     assert summary["reactivated"] == 1
     assert (await _rows([gone]))[gone].status == "active"
+
+
+async def _page_gone_for(record_id, days):
+    async with database.SessionLocal() as db:
+        await db.execute(
+            update(ResourceService)
+            .where(ResourceService.source_record_id == record_id)
+            .values(detail_gone_since=datetime.now(UTC) - timedelta(days=days))
+        )
+        await db.commit()
+
+
+@pytest.mark.anyio
+async def test_a_listing_whose_page_has_been_gone_a_week_is_retired_and_stays_retired(only_test_records):
+    """NJ 211 went on listing records whose own pages answered 404: the list
+    crawl kept them active and every run ended as a warning."""
+    keep, gone = f"t-{uuid.uuid4()}", f"t-{uuid.uuid4()}"
+    listings = {"B": [_listing(keep), _listing(gone)]}
+    async with database.SessionLocal() as db:
+        summary = await refresh_nj211(db, _cfg(), client=FakeNJ211(listings, gone=[gone]))
+        # The first 404 starts the clock; it is the source's answer, not a failure.
+        assert summary["detail_gone"] == 1 and summary["detail_failures"] == 0 and summary["errors"] == []
+        row = (await _rows([gone]))[gone]
+        assert row.status == "active" and row.detail_gone_since is not None
+
+        await _page_gone_for(gone, 3)
+        await refresh_nj211(db, _cfg(), client=FakeNJ211(listings, gone=[gone]))
+        assert (await _rows([gone]))[gone].status == "active"  # a few days isn't a week
+
+        await _page_gone_for(gone, 8)
+        summary = await refresh_nj211(db, _cfg(), client=FakeNJ211(listings, gone=[gone]))
+        rows = await _rows([keep, gone])
+        assert summary["deactivated"] == 1
+        assert rows[gone].status == "inactive" and rows[keep].status == "active"
+
+        # Still in the search results, unchanged: it must not come back, and
+        # its page is not asked for again.
+        fake = FakeNJ211(listings, gone=[gone])
+        summary = await refresh_nj211(db, _cfg(), client=fake)
+        assert summary["reactivated"] == 0 and gone not in fake.detail_ids
+        assert (await _rows([gone]))[gone].status == "inactive"
+
+        # NJ 211 edits the record and its page reads again: back on show.
+        edited = {"B": [_listing(keep), _listing(gone, hours="Tue 10-2")]}
+        summary = await refresh_nj211(db, _cfg(), client=FakeNJ211(edited))
+    row = (await _rows([gone]))[gone]
+    assert summary["reactivated"] == 1 and row.status == "active" and row.detail_gone_since is None
+
+
+@pytest.mark.anyio
+async def test_a_page_that_comes_back_within_the_week_restarts_nothing(only_test_records):
+    rid = f"t-{uuid.uuid4()}"
+    listings = {"B": [_listing(rid)]}
+    async with database.SessionLocal() as db:
+        await refresh_nj211(db, _cfg(), client=FakeNJ211(listings, gone=[rid]))
+        await _page_gone_for(rid, 5)
+        await refresh_nj211(db, _cfg(), client=FakeNJ211(listings))
+    row = (await _rows([rid]))[rid]
+    assert row.status == "active" and row.detail_gone_since is None and row.detail_fetched_at is not None
+
+
+@pytest.mark.anyio
+async def test_a_claimed_listing_stays_up_when_its_page_is_gone(only_test_records):
+    rid = f"t-{uuid.uuid4()}"
+    listings = {"B": [_listing(rid)]}
+    async with database.SessionLocal() as db:
+        await refresh_nj211(db, _cfg(), client=FakeNJ211(listings, gone=[rid]))
+        await db.execute(
+            update(ResourceService)
+            .where(ResourceService.source_record_id == rid)
+            .values(provider_owned_fields=["phone"], detail_gone_since=datetime.now(UTC) - timedelta(days=30))
+        )
+        await db.commit()
+        summary = await refresh_nj211(db, _cfg(), client=FakeNJ211(listings, gone=[rid]))
+    assert summary["deactivated"] == 0 and (await _rows([rid]))[rid].status == "active"
 
 
 @pytest.mark.anyio

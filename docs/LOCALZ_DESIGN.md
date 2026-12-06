@@ -311,6 +311,13 @@ Investigated directly against the live site.
   ids, ids whose listing changed, and a rolling 30-day re-check.
 - **Ids that vanish** from every list crawl for two consecutive runs are
   marked inactive, not deleted.
+- **A record whose own page answers 404** is not an error. NJ 211 can keep
+  listing a record after taking its page down, so the list crawl never
+  retires it: the first 404 is stamped (`detail_gone_since`), the page is
+  asked for again each run, and after a week of 404s the listing goes
+  inactive (a claimed one stays up). It comes back only when NJ 211 edits
+  the record and the page reads again; a list crawl that still shows it
+  unchanged leaves it retired.
 - Runs as its own scheduled job (like the Mt Laurel Y), so its long,
   throttled run never holds the other sources behind it.
 

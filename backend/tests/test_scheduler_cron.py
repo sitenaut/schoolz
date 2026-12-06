@@ -229,3 +229,17 @@ def test_no_default_generated_or_seeded_cron_is_refused():
     for seed in (Path(__file__).resolve().parent.parent / "seed").glob("*.json"):
         crons |= set(re.findall(r'"cron_expr":\s*"([^"]+)"', seed.read_text()))
     assert [c for c in crons if cron_problem(c)] == []
+
+
+def test_calendar_pdf_scans_are_weekly_and_the_migration_agrees():
+    """Twice a day was 14 downloads a week of a file that changes a few times
+    a year, from sites whose bot check had begun refusing them."""
+    mod = _load_migration("m0157", "0157_weekly_calendar_pdf_scans.py")
+    assert mod._KIND in WEEKLY_KINDS
+    for i in range(30):
+        new = public_scan_cron(mod._KIND, f"district-{i}")
+        assert mod._new_cron(f"district-{i}") == new
+        minute, hour, dom, month, dow = new.split()
+        assert (dom, month) == ("*", "*") and dow.isdigit() and int(hour) not in (1, 2)
+        # what existing rows hold: the same minute, every 12 hours
+        assert mod._old_cron(f"district-{i}") == f"{minute} */12 * * *"
