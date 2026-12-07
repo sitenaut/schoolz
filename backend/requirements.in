@@ -3,7 +3,7 @@
 #   docker run --rm -v "$PWD:/w" -w /w python:3.12-slim-bookworm sh -c \
 #     'pip install -q pip-tools && pip-compile --generate-hashes --allow-unsafe --strip-extras requirements.in'
 # Test and lint tools go in requirements-dev.in, not here.
-fastapi==0.165.0
+fastapi==0.165.1
 starlette==1.10.0
 uvicorn[standard]==0.55.0
 sqlalchemy[asyncio]==2.1.9
@@ -12,7 +12,7 @@ psycopg[binary]==3.3.9
 alembic==1.20.1
 pydantic==2.14.4
 pydantic[email]==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 bcrypt==4.3.0
 PyJWT==2.15.1
 cryptography==50.0.2
@@ -27,8 +27,8 @@ opentelemetry-instrumentation-httpx==0.66b2
 opentelemetry-instrumentation-sqlalchemy==0.66b2
 opentelemetry-instrumentation-logging==0.66b2
 opentelemetry-instrumentation-system-metrics==0.66b2
-google-api-python-client==2.202.0
-google-auth==2.63.1
+google-api-python-client==2.203.0
+google-auth==2.63.3
 apscheduler==3.11.3
 croniter==3.0.4
 beautifulsoup4==4.15.0
