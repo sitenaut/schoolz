@@ -1400,7 +1400,7 @@
               "datasourceUid": "${DS_METRICS}",
               "model": {
                 "refId": "A",
-                "expr": "max by (service_name) (process_memory_usage_bytes{service_namespace=\"schoolz\", service_name=\"schoolz-api\"}) / 536870912 or max by (service_name) (process_memory_usage_bytes{service_namespace=\"schoolz\", service_name=\"schoolz-scheduler\"}) / 1073741824",
+                "expr": "max by (service_name) (process_memory_usage_bytes{service_namespace=\"schoolz\", service_name=\"schoolz-api\"}) / 1073741824 or max by (service_name) (process_memory_usage_bytes{service_namespace=\"schoolz\", service_name=\"schoolz-scheduler\"}) / 1073741824",
                 "instant": true,
                 "editorMode": "code"
               }
