@@ -23,6 +23,14 @@ ENV PATH=/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# The base image is pinned by digest, so it carries whatever Debian packages
+# it was built with. Install the security fixes Debian has shipped since:
+# without this the CI image scan fails on every PR until upstream rebuilds
+# the python image, which can take weeks.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # The app never writes inside its own tree, so it runs as a user that can't.
 # `fly ssh console` still lands as root for one-off scripts.
 RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app
