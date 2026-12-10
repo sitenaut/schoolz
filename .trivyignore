@@ -7,20 +7,8 @@
 # upstream base image hasn't been rebuilt with it yet. Then the fix is the
 # Dependabot base-image bump, and the entry goes once that's merged.
 
-# --- API image (python:3.12.16-slim-bookworm). Fixed in bookworm-security;
-# --- the newest python image doesn't carry the fixes yet.
-
-# linux-pam (libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime):
-# privilege escalation through pam_namespace. Nothing in the container signs
-# in through PAM.
-CVE-2025-6020 exp:2027-01-04
-
-# zstd (libzstd1): decompressed output can expose an internal buffer.
-CVE-2026-124851 exp:2027-01-04
-
-# zlib (zlib1g): heap overflow in the gz* file-writing API after a failed
-# write().
-CVE-2026-85091 exp:2027-01-04
+# --- API image (python:3.12-slim-bookworm): nothing accepted. Its Dockerfile
+# --- installs Debian's security updates over the pinned base image.
 
 # --- Web image (nginx/nginx-unprivileged, Alpine 3.24). Fixed in Alpine 3.24;
 # --- the newest nginx-unprivileged image doesn't carry the fixes yet.
