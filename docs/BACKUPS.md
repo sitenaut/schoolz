@@ -26,10 +26,12 @@ before upload.
 ## Schedule
 
 `.github/workflows/backup.yml` checks every 6 hours (01:17, 07:17, 13:17 and
-19:17 UTC) and dumps only when the newest daily dump in the bucket is 20 hours
-old (`BACKUP_SKIP_IF_NEWER_THAN_HOURS`), so there is about one a day. GitHub
-starts scheduled runs hours late and now and then not at all (Dec 1 2026), and
-a single nightly run left gaps longer than the alert's 30 hours. A run started
+19:17 UTC) and dumps only when the newest daily dump in the bucket is 10 hours
+old (`BACKUP_SKIP_IF_NEWER_THAN_HOURS`), so there are one or two a day. GitHub
+starts scheduled runs hours late and often not at all (about two of the four
+start), and a single nightly run left gaps longer than the alert's 30 hours;
+so did a 20-hour window, when every other run found a 17-hour-old dump and
+skipped. A run started
 by hand from the Actions tab (`gh workflow run backup.yml`) always dumps. It reads `DATABASE_URL`,
 `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY` and `BACKUP_S3_SECRET_KEY` from the
 GitHub `prod` environment; the R2 key can read and write `schoolz-backup` only.

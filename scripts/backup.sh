@@ -55,8 +55,8 @@ export RCLONE_CONFIG_R2_REGION=auto RCLONE_S3_NO_CHECK_BUCKET=true RCLONE_LOG_LE
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 
 # GitHub starts scheduled runs hours late, and sometimes not at all (Dec 1
-# 2026 had none), so the workflow checks every 6 hours and only the first
-# check a day after the last dump takes one. Names sort by their UTC stamp.
+# 2026 had none), so the workflow checks every 6 hours and a check
+# dumps only when the last dump is old enough. Names sort by their UTC stamp.
 if [[ -n "${BACKUP_SKIP_IF_NEWER_THAN_HOURS:-}" ]]; then
   newest="$(rclone lsf --files-only "r2:$bucket/postgres/daily/" | sort | tail -n 1)"
   cutoff="schoolz-$(date -u -d "@$(( $(date +%s) - BACKUP_SKIP_IF_NEWER_THAN_HOURS * 3600 ))" +%Y%m%dT%H%M%SZ)"
