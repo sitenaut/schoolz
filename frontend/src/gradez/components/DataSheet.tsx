@@ -140,7 +140,7 @@ export function DataSheet({
 
   const fresh = freshness(sync, now);
   const sentOnce = fresh !== null && fresh.kind !== "never";
-  const trouble = sentOnce && (fresh.kind === "stale" || fresh.needsLogin);
+  const trouble = sentOnce && (fresh.kind === "stale" || fresh.needsLogin || fresh.gradesAgo !== null);
   const headline = !fresh
     ? "Couldn't check how current this is"
     : fresh.kind === "never"
@@ -175,6 +175,12 @@ export function DataSheet({
         {sentOnce && fresh.kind === "stale" && !fresh.needsLogin && (
           <p className="gz-note">That is more than a day ago, so newer assignments and grades may be missing.</p>
         )}
+        {sentOnce && fresh.gradesAgo && (
+          <p className="gz-note">
+            Genesis was last read {agoWords(fresh.gradesAgo)}, so newer grades are missing. Genesis probably signed out: on the
+            computer Backpack Capture runs on, press Update schoolz and sign in to Genesis.
+          </p>
+        )}
         {fresh?.kind === "never" && <p className="gz-note">Nothing shows here until a parent's computer sends {firstName}'s pages.</p>}
         {sync && (
           <dl className="gz-data-rows">
@@ -184,7 +190,7 @@ export function DataSheet({
             </div>
             <div>
               <dt>Genesis gradebook</dt>
-              <dd>{whenLabel(sync.genesis_seen_at, clock)}</dd>
+              <dd className={sentOnce && fresh.gradesAgo ? "gz-is-warn" : undefined}>{whenLabel(sync.genesis_seen_at, clock)}</dd>
             </div>
           </dl>
         )}

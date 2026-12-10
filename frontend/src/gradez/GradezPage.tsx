@@ -16,7 +16,7 @@ import { TaskModal } from "./components/TaskModal";
 import { TeachersTab } from "./components/TeachersTab";
 import { TodoTab } from "./components/TodoTab";
 import { displayCourseName, localTodayIso } from "./courses";
-import { genesisKey } from "./format";
+import { agoWords, genesisKey } from "./format";
 import { useCoursePreferences, type CourseNameOverrides } from "./lib/coursePreferences";
 import { freshness, type Freshness } from "./lib/freshness";
 import type {
@@ -428,6 +428,12 @@ export function GradezPage() {
           Backpack Capture can't read Google Classroom: sign in to Classroom again in Chrome on the computer it runs on.
         </div>
       )}
+      {fresh && fresh.kind !== "never" && fresh.gradesAgo && (
+        <div className="gz-banner-warn">
+          Grades were last read from Genesis {agoWords(fresh.gradesAgo)}, so newer grades are missing. On the computer Backpack Capture runs
+          on, press Update schoolz and sign in to Genesis.
+        </div>
+      )}
       <main className="gz-main">{body}</main>
       <nav className="gz-tabbar" aria-label="Gradez tabs">
         <a href={HOME_HREF}>
@@ -707,8 +713,14 @@ function Who({ students, student, onSwitch }: { students: Student[]; student: St
 
 /** How current the page is, and the way into About this data. */
 function Updated({ fresh, onOpen }: { fresh: Freshness | null; onOpen: () => void }) {
-  const tone = !fresh || fresh.kind === "never" ? "plain" : fresh.kind === "stale" || fresh.needsLogin ? "stale" : "ok";
-  const label = !fresh ? "About this data" : fresh.kind === "never" ? "Nothing sent yet" : `Updated ${fresh.ago}`;
+  const tone = !fresh || fresh.kind === "never" ? "plain" : fresh.kind === "stale" || fresh.needsLogin || fresh.gradesAgo ? "stale" : "ok";
+  const label = !fresh
+    ? "About this data"
+    : fresh.kind === "never"
+      ? "Nothing sent yet"
+      : fresh.gradesAgo && fresh.kind === "fresh" && !fresh.needsLogin
+        ? `Grades from ${fresh.gradesAgo}`
+        : `Updated ${fresh.ago}`;
   return (
     <button type="button" className={`gz-updated gz-is-${tone}`} aria-haspopup="dialog" onClick={onOpen}>
       {tone === "ok" && <IconCircleCheck />}

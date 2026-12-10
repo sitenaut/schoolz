@@ -1723,6 +1723,10 @@
   text-align: right;
 }
 
+.gz-data-rows dd.gz-is-warn {
+  color: var(--warn);
+}
+
 .gz-data-problems {
   padding-left: 20px;
   font-size: 14px;
