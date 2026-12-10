@@ -65,7 +65,7 @@ GROUPS = {
 
 # Machine memory per service (backend/fly.toml). The process metric has no
 # limit series to divide by, so the limits are repeated here.
-MEMORY_LIMIT_MB = {"schoolz-api": 512, "schoolz-scheduler": 1024}
+MEMORY_LIMIT_MB = {"schoolz-api": 1024, "schoolz-scheduler": 1024}
 
 # Database connections per process, pool + overflow (backend/database.py's
 # _POOL_DEFAULTS, where the shared budget of 15 is worked out).
