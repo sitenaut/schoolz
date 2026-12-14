@@ -47,7 +47,7 @@ RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' \) -exec gzip -9 -
 # it listens on 3000 (nginx.conf.template), which needs no root either.
 # Published as nginx/nginx-unprivileged: the old nginxinc/ repository is
 # archived and gets no more builds.
-FROM nginx/nginx-unprivileged:1.31.10-alpine@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a
+FROM nginx/nginx-unprivileged:1.31.10-alpine@sha256:0b6e0a5899ea3f5f9cb08ffa346501ffce05bc2e7b88f45e1289386667eaaf97
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.inc.template /etc/nginx/templates/security-headers.inc.template
