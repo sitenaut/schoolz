@@ -17,9 +17,18 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Where it runs: the repository variable CI_RUNS_ON, a JSON runs-on value
+# (["self-hosted","schoolz-ci"] for the project's own runners), else GitHub's
+# ubuntu-latest. Deleting the variable puts every job back on GitHub's
+# runners: do that when ours are down, or nothing can merge. This repository is
+# public, so a pull request from a fork always runs on GitHub's runners, never
+# on ours. A runner of our own keeps whatever a job leaves, so jobs here take
+# random host ports and unique names, and remove what they make. Deploy's own
+# jobs, which hold the Fly token, stay on GitHub's runners.
+
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 20
     services:
       postgres:
@@ -28,8 +37,9 @@ jobs:
           POSTGRES_DB: schoolz
           POSTGRES_USER: schoolz
           POSTGRES_PASSWORD: ci
+        # A random host port: two jobs may share one of our runners.
         ports:
-          - "5432:5432"
+          - "5432"
         options: >-
           --health-cmd "pg_isready -U schoolz"
           --health-interval 5s
@@ -37,7 +47,6 @@ jobs:
           --health-retries 10
     env:
       DATABASE_HOST: localhost
-      DATABASE_PORT: "5432"
       DATABASE_NAME: schoolz
       DATABASE_USER: schoolz
       DATABASE_PASSWORD: ci
@@ -50,6 +59,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Database port
+        run: echo "DATABASE_PORT=${{ job.services.postgres.ports['5432'] }}" >> "$GITHUB_ENV"
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
@@ -94,7 +105,7 @@ jobs:
         run: python -m pytest -q
 
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -127,26 +138,30 @@ jobs:
     # scans both (last step). Pull requests only; Fly builds the deployed
     # images itself.
     if: github.event_name != 'push'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25
+    env:
+      TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}  # its own names: two jobs may share a machine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the API image
-        run: docker build -t schoolz-api:ci backend
+        run: docker build -t "schoolz-api:$TAG" backend
       - name: Build the web image
-        run: docker build -t schoolz-web:ci frontend
+        run: docker build -t "schoolz-web:$TAG" frontend
       - name: API image starts
         run: |
-          docker run -d --name api -e APP_ENV=local -e AUTH_MODE=local -e JWT_SECRET=ci \
-            -e DATABASE_HOST=127.0.0.1 -p 8000:8000 schoolz-api:ci
-          for _ in $(seq 1 30); do curl -fsS localhost:8000/health && exit 0; sleep 2; done
-          docker logs api; exit 1
+          docker run -d --name "api-$TAG" -e APP_ENV=local -e AUTH_MODE=local -e JWT_SECRET=ci \
+            -e DATABASE_HOST=127.0.0.1 -p 127.0.0.1::8000 "schoolz-api:$TAG"
+          port=$(docker port "api-$TAG" 8000/tcp | head -1 | cut -d: -f2)
+          for _ in $(seq 1 30); do curl -fsS "localhost:$port/health" && exit 0; sleep 2; done
+          docker logs "api-$TAG"; exit 1
       - name: Web image serves the page
         run: |
-          docker run -d --name web -e BACKEND_INTERNAL_URL=http://127.0.0.1:8000 -e RESOLVER=127.0.0.11 \
-            -p 3000:3000 schoolz-web:ci
-          for _ in $(seq 1 30); do curl -fsS -o /dev/null localhost:3000/ && exit 0; sleep 2; done
-          docker logs web; exit 1
+          docker run -d --name "web-$TAG" -e BACKEND_INTERNAL_URL=http://127.0.0.1:8000 -e RESOLVER=127.0.0.11 \
+            -p 127.0.0.1::3000 "schoolz-web:$TAG"
+          port=$(docker port "web-$TAG" 3000/tcp | head -1 | cut -d: -f2)
+          for _ in $(seq 1 30); do curl -fsS -o /dev/null "localhost:$port/" && exit 0; sleep 2; done
+          docker logs "web-$TAG"; exit 1
       - name: Scan both images (Trivy)
         # The operating-system packages in each image, which pip-audit and npm
         # audit can't see (the Python packages are the audit job's), plus a
@@ -158,7 +173,7 @@ jobs:
         # hijacked in March 2026.
         run: |
           status=0
-          for image in schoolz-api:ci schoolz-web:ci; do
+          for image in "schoolz-api:$TAG" "schoolz-web:$TAG"; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$RUNNER_TEMP/trivy:/root/.cache/trivy" -v "$PWD:/repo:ro" \
               aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
@@ -167,11 +182,16 @@ jobs:
               --disable-telemetry --skip-version-check "$image" || status=1
           done
           exit $status
+      - name: Remove this job's containers and images
+        if: always()
+        run: |
+          docker rm -f "api-$TAG" "web-$TAG" >/dev/null 2>&1 || true
+          docker rmi "schoolz-api:$TAG" "schoolz-web:$TAG" >/dev/null 2>&1 || true
 
   secrets:
     # The pull request's own commits only, so history never fails a PR.
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,7 +215,7 @@ jobs:
     # An advisory with no fixed release yet goes in .github/pip-audit-ignore.txt
     # with a reason and a date to revisit; past that date this fails again.
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -230,7 +250,7 @@ jobs:
     # be taken yet (none released, or only in a new major), the owner takes
     # this check out of the required set until one can.
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -244,7 +264,7 @@ jobs:
     # backend job). Custom rules only: no registry, no metrics. Pull requests
     # and by hand, like images, so it never holds up a deploy.
     if: github.event_name != 'push'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     env:
       SEMGREP_ENABLE_VERSION_CHECK: "0"
