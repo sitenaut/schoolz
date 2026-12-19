@@ -586,3 +586,75 @@ async def test_one_request_queues_at_most_its_share_and_languages_take_turns(mon
     # zh's first pass, then ko, then zh's second: ko never waits behind all of zh.
     assert langs.index("ko") < len(langs) - 1 and langs[-1] == "zh"
     assert sum(n for lang, n in order if lang == "zh") == 2 * ct.MAX_ITEMS_PER_REQUEST
+
+
+@pytest.mark.anyio
+async def test_a_reply_cut_off_at_max_tokens_drops_its_last_item(monkeypatch):
+    """The last item of a truncated reply may end mid-sentence; stored, it
+    would read as complete and never be asked for again."""
+    rows = [
+        {"n": 0, "title": "Día de fotos", "description": "Traiga el formulario."},
+        {"n": 1, "title": "Feria del libro", "description": "Abierta toda la semana."},
+        {"n": 2, "title": "Concierto", "description": "El coro canta en el gimn"},
+    ]
+
+    class FakeMessages:
+        async def create(self, **kwargs):
+            assert kwargs["max_tokens"] == ct._MAX_TOKENS
+            return SimpleNamespace(
+                stop_reason="max_tokens", usage=None,
+                content=[SimpleNamespace(type="tool_use", input={"items": rows})],
+            )
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.messages = FakeMessages()
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(ct, "AsyncAnthropic", FakeClient)
+    payload = [{"n": n, "title": f"Item {n}", "description": "x"} for n in range(3)]
+    got = await ct._call_model(payload, "es")
+    assert sorted(got) == [0, 1]
+
+    rows[-1]["description"] = "El coro canta en el gimnasio."
+
+    class Finished(FakeMessages):
+        async def create(self, **kwargs):
+            reply = await super().create(**kwargs)
+            reply.stop_reason = "tool_use"
+            return reply
+
+    monkeypatch.setattr(FakeClient, "__init__", lambda self, **kw: setattr(self, "messages", Finished()))
+    assert sorted(await ct._call_model(payload, "es")) == [0, 1, 2]
+
+
+def test_chunks_are_cut_by_reply_length_as_well_as_count():
+    short = [(f"s{n}", f"Event {n}", None) for n in range(25)]
+    assert [len(c) for c in ct.chunked(short, "hi")] == [10, 10, 5]
+
+    # Ten long descriptions in Hindi would run past max_tokens in one reply.
+    long_desc = "Families are invited to the spring concert in the gym. " * 20
+    long_rows = [(f"l{n}", f"Concert {n}", long_desc) for n in range(10)]
+    hindi = ct.chunked(long_rows, "hi")
+    assert len(hindi) > 1 and sum(len(c) for c in hindi) == 10
+    for c in hindi:
+        estimate = sum(ct._reply_tokens(t, d, "hi") for _, t, d in c)
+        assert len(c) == 1 or estimate <= ct._CHUNK_TOKEN_BUDGET
+    # Spanish takes fewer tokens, so the same items need fewer calls.
+    assert len(ct.chunked(long_rows, "es")) < len(hindi)
+    # Order is kept, and an item too long for the budget still gets its own call.
+    assert [r[0] for c in hindi for r in c] == [r[0] for r in long_rows]
+    huge = [("h", "Handbook", "word " * 20000)]
+    assert ct.chunked(huge, "hi") == [huge]
+
+
+
+def test_an_item_too_long_for_one_reply_is_left_in_english():
+    """It would be cut off and dropped on every try, billed each time."""
+    def item(description):
+        return ct._Queued("i", "Family handbook", description, FUTURE, None)
+
+    assert ct._needs_model(item("Please read the attached handbook."), "hi")
+    assert not ct._needs_model(item("Every family should read this. " * 1500), "hi")
+    # Spanish is cheaper, so the same text still fits there.
+    assert ct._needs_model(item("Every family should read this. " * 600), "es")
