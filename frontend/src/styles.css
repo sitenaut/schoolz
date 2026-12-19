@@ -3642,6 +3642,94 @@ select {
   margin: -4px 0 8px;
   font-size: 13px;
 }
+/* Summer camps (/localz/camps, the camp section on a listing). */
+.camp-entry {
+  margin: 4px 0 12px;
+}
+.camp-subject-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.camp-subject-chips .chip,
+.camp-filters .chip {
+  min-height: 34px;
+}
+.camp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  margin: 10px 0 12px;
+}
+.camp-filters .search {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.camp-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.camp-age select {
+  min-height: 34px;
+}
+.camp-tags,
+.camp-subjects {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.camp-tags {
+  margin: 6px 0 4px;
+}
+.camp-season.stale {
+  background: var(--warn-soft, var(--primary-soft));
+  color: var(--ink-2);
+}
+.camp-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+.camp-facts dt {
+  color: var(--ink-3);
+}
+.camp-facts dd {
+  margin: 0;
+}
+.camp-opens {
+  margin: 4px 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.camp-reminders {
+  margin: 8px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.camp-reminders h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.camp-reminders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.camp-reminders li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .localz-fit-btn {
   display: inline-flex;
   align-items: center;

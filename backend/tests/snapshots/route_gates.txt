@@ -98,6 +98,10 @@ POST   /bucket3/import  login
 GET    /budgets  public
 GET    /budgets/{slug}  public
 GET    /calendar  optional
+GET    /camps/reminders  login
+DELETE /camps/reminders/{service_id}  login
+PUT    /camps/reminders/{service_id}  login
+POST   /camps/search  public
 GET    /capture-devices  login
 GET    /capture-devices/diagnostics  perm:support.view
 POST   /capture-devices/diagnostics  login

@@ -154,7 +154,7 @@ Family accounts aren't asked for a two-step sign-in code.
 2. Press **Delete account**.
 3. Type DELETE in the box and press **Permanently delete**.
 
-This can't be undone. It removes your profile, your links to your children, invites you sent, your notifications, and your saved Localz answers. Pages your Backpack Capture sent are deleted too.
+This can't be undone. It removes your profile, your links to your children, invites you sent, your notifications, your saved Localz answers and your summer camp reminders. Pages your Backpack Capture sent are deleted too.
 
 Shared things stay: the child's record and the schoolwork already read from those pages stay for the other guardians.
 

@@ -86,6 +86,7 @@ _ALLOWED_PATHS = {
     "/survey",
     "/localz",
     "/localz/providers",
+    "/localz/camps",
 }
 # Localz was left off at first, so every crawl of it was a 404, though
 # docs/LOCALZ_DESIGN.md wants it found ("food pantry near me").

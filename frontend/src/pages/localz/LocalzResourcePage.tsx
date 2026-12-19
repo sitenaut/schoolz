@@ -10,6 +10,7 @@ import { usePrerenderReady } from "../../lib/prerenderReady";
 import { FitNote } from "./FitNote";
 import { ClosureNote } from "./ClosureNote";
 import { ProgramNotes, deliveryLabel } from "./ProgramNotes";
+import { CampSection } from "./CampSection";
 
 /** "Sat, Nov 1, 10:00 AM–1:00 PM" in the visitor's language. */
 const dateLine = (startIso: string, endIso: string | null) => {
@@ -115,6 +116,8 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
       </div>
 
       {r.description && <p className="localz-detail-desc">{r.description}</p>}
+
+      {r.camp && <CampSection id={r.id} camp={r.camp} website={r.website} />}
 
       {(place || r.service_areas.length > 0 || r.location_confidential || online) && (
         <Section title={t("Where")}>

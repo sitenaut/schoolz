@@ -85,6 +85,14 @@ function CategoryView({ categoryKey }: { categoryKey: string | undefined }) {
         <FitButton />
       </div>
 
+      {category.key === "kids-family" && (
+        <Link className="localz-tile camp-entry" to="/localz/camps">
+          <CategoryIcon category="kids-family" />
+          <span className="localz-tile-label">{t("Summer camps")}</span>
+          <span className="localz-tile-blurb">{t("Ages, dates and prices for theatre, dance, sports, STEM and day camps")}</span>
+        </Link>
+      )}
+
       <RadiusChips />
       <div className="localz-filters">
         <div className="search">

@@ -14,7 +14,9 @@ history):
   save; the provider portal v1 with email (decisions, codes, the 90-day
   `resources.provider_checkin`, the `email.outbox` job) and reviewers' Live
   listings (edit, hide, delete); our own `localz` listings behind season
-  volunteer places; `search_resources` in the chatbot.
+  volunteer places; `search_resources` in the chatbot; summer camps
+  (`/localz/camps`, jobs `resources.camps` and `resources.camp_reminders`;
+  see "Summer camps").
 - **Not built:** `program_rules`, `poverty_guidelines`, `resource_locations`
   / `resource_service_at_location`, `resource_provenance`,
   `resource_category_map`, `resource_search_tallies` (no search analytics at
@@ -554,6 +556,52 @@ day without one).
   before it's published (see "Content poisoning").
 - A **"Something wrong?"** link on every card feeds the existing
   `community_submissions` review queue.
+
+## Summer camps
+
+`/localz/camps`: summer camps in Camden, Burlington and Gloucester counties,
+with what parents compare them by. Owner decisions: they live in Localz (not
+a separate schoolz page), every researched program is published with the
+unconfirmed ones labelled, last summer's details show labelled until a camp
+posts the next, and signed-in people can ask for a reminder.
+
+- **A camp is an ordinary listing** (taxonomy `PL-6400.1500-820` Summer
+  Camps, category `kids-family`), so search, the chatbot, the reviewer pages
+  and the provider portal (a camp claims and corrects its listing) need
+  nothing new. `camp_details` (migration 0160) adds one row per listing:
+  subjects (`resources/camps.SUBJECTS`), ages and grades as numbers, the
+  season the details are from, dates, price, registration link and opening
+  date, what the camp says about next summer, and `confirmed` (read on the
+  camp's own pages, rather than a directory or search results).
+- **The list is our own** (`backend/resources/summer_camps.json`), researched
+  per county and subject by headless Claude workers in December 2026 and
+  then rewritten for parents (one town, numbers, a one-line summary, no
+  research remarks). Nothing in the app fetches a camp's page. The weekly
+  `resources.camps` job loads the file: a program ChildCareNJ or NJ 211
+  already lists as a camp (same name and same town or ZIP) gets its details
+  attached and keeps that source's fields; anything else becomes a
+  `source="camps"` listing written through `ownership.apply_source_fields`.
+  The file is the whole list, so a program that leaves it is retired. An
+  unchanged program is skipped by hash (bump `camps.NORMALIZE_VERSION` when
+  the mapping changes). **Take a camp down with Hide, not Delete**: a deleted
+  listing comes back on the next load.
+- **Freshness:** most camps post next summer between January and March. The
+  list is updated by researching again and shipping a new file; until then
+  each card says which summer its details are from (`season_year`), and the
+  page's "Summer <year> posted" filter shows the ones already updated.
+- **`POST /camps/search`** returns every camp around a place at once (a few
+  hundred), and the phone filters by subject and age and sorts closest
+  first: the server hears a county and a grid-snapped box, as with
+  `/resources/nearby`. With no place set it returns the three covered
+  counties.
+- **Reminders** (`camp_reminders`, `/camps/reminders`): one row per account
+  and camp, refused to API keys, deleted with the account, at most 50. The
+  daily `resources.camp_reminders` job emails the account address the day
+  before registration opens (until a week after) and when the camp posts a
+  newer summer than the one shown when the reminder was set: one email per
+  person per run, naming the camps. Naming them is fine here (a summer camp
+  isn't a need anyone hides), unlike the generic alerts planned for
+  help listings under "Alerts". `/privacy` lists them.
 
 ## Provider portal
 

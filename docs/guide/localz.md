@@ -51,6 +51,28 @@ On a kind-of-help page you can narrow the list:
 - Tap **Show more** at the bottom for more listings.
 - Tap **All kinds of help** to go back.
 
+## Summer camps
+
+Page: https://schoolz.sitenaut.com/localz/camps (the **Summer camps** tile on the Localz home page and on **Kids & Family**).
+
+It lists summer camps in Camden, Burlington and Gloucester counties: day camps, theatre, dance, music, art, sports, STEM, nature, faith and special-needs camps, from township recreation departments, schools, churches, studios and private camps. Set your location as on any Localz page to see the closest first.
+
+- Tap a **Kind of camp** to narrow the list. **Arts** covers theatre, dance, music and visual arts.
+- Pick your **Child's age** to see camps for that age. Camps that don't say an age stay in the list.
+- **Free** shows free camps only. **Summer 2027 posted** (the year changes each September) shows camps that have already put up next summer's details.
+- **Search camps** looks for a word in a camp's name, who runs it or its town.
+
+Each camp shows its ages, dates, hours and price, and which summer those are from. Most camps post next summer in the new year, so until then you see last summer's details, labelled, for example "Summer 2026 details". **Details from a directory - check with the camp** means we couldn't confirm them on the camp's own website. A **Licensed youth camp** with no details is one the state lists, without ages or prices: ask the camp.
+
+### Get a reminder when registration opens
+
+Popular camps fill up on the day registration opens.
+
+1. Sign in, then open a camp's page.
+2. Tap **Remind me when registration opens**.
+
+We email you the day before its registration opens, and when it posts next summer's details. Your reminders are listed under **Your camp reminders** on the Summer camps page. To stop one, tap **Reminder on - tap to stop** on the camp's page, or remove it from that list. Reminders are deleted with your account.
+
 ## Search for what you need
 
 1. On https://schoolz.sitenaut.com/localz, type in the box that says **What do you need help with?**

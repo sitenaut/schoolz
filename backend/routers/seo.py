@@ -53,7 +53,7 @@ _SITEMAP = SingleFlightTTLCache(
 # Search Console filed all five languages of both under "Crawled - currently
 # not indexed". Each school's own page and calendar page carry that content.
 _STATIC_PATHS = [
-    "/", "/schools", "/budgets", "/directory", "/local", "/localz", "/localz/providers",
+    "/", "/schools", "/budgets", "/directory", "/local", "/localz", "/localz/providers", "/localz/camps",
     *(f"/localz/{key}" for key in CATEGORIES),
     "/privacy", "/backpack-capture/privacy", "/contact", "/upload", "/chcomms", "/survey",
 ]

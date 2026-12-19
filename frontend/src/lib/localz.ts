@@ -2,6 +2,7 @@ import { apiFetch } from "../api";
 import { type Criteria, forgetDevice } from "./localzFit";
 import type { Box } from "./localzWhere";
 import { ROUTER_BASENAME } from "./i18n";
+import type { CampDetail } from "./camps";
 
 /** Localz: community resources (food, housing, health, ...) for families who
  * need help. Design: docs/LOCALZ_DESIGN.md. Rules that shape this code:
@@ -75,6 +76,8 @@ export type ResourceDetail = ResourceSummary & {
   updated_at: string;
   /** False for a family child care home: its page asks search engines to leave it out. */
   indexable?: boolean;
+  /** A summer camp's season, ages, dates, price and registration (lib/camps.ts). */
+  camp?: CampDetail | null;
 };
 
 export type ResourceCategoryCount = { key: string; label: string; count: number };
