@@ -1,15 +1,19 @@
 ---
-name: ship
-description: One-shot "commit, PR, merge, deploy" for schoolz through git and gh. Use when the user says "ship it", "commit, pr, merge, deploy", or invokes /ship. Runs the tests and build first, then commits, opens or reuses the PR, merges, and confirms the deploy went live.
+name: ship-it
+description: One-shot "commit, PR, merge, deploy" for schoolz through git and gh. Use when the user says "ship it", "commit, pr, merge, deploy", "merge and deploy", or invokes /ship-it. Runs the tests and build first, then commits, opens or reuses the PR, waits for its CI, merges, and confirms the deploy went live.
 user-invocable: true
 ---
 
 # Ship schoolz: commit -> PR -> merge -> deploy
 
 Invoking this skill (or saying "ship it") is the user's explicit go-ahead for
-the whole chain, including the commit, the merge to `main` (which is prod) and
-the deploy. Deploy mechanics live in
+the whole chain for **the work in hand**: the commit, the merge to `main`
+(which is prod) and the deploy. The go-ahead does not carry over to the next
+piece of work. Deploy mechanics live in
 `.claude/skills/deploy-schoolz/SKILL.md`; read it if anything below is unclear.
+
+It is called `ship-it`, not `ship`, because Claude Code's own `/ship` (push, PR,
+review, watch; it never merges) took that name and shadowed this skill.
 
 ## 0. Every branch, commit and PR names its Claude session
 
@@ -59,11 +63,28 @@ only, never amend, never `--no-verify`.
 Reuse an open PR, else `gh pr create --base main` with a Summary and Test plan
 body ending with the attribution line. Check
 `gh pr view <n> --json commits --jq '.commits | length'`; if the branch carries
-more than today's work, say so before merging.
+more than the work in hand, say so before merging.
+
+`main` takes a PR only once its `backend`, `frontend` and `images` checks pass.
+Wait for them with one background command (`run_in_background: true`), not
+chained sleeps:
+
+```
+until gh pr checks <n> --required >/dev/null 2>&1; [ $? -ne 8 ]; do sleep 15; done
+gh pr checks <n> --required
+```
+
+(`gh pr checks` exits 8 while checks are pending.) Merge only when all pass. On
+a failure read the log before guessing: `gh run view <id> --log-failed`.
 
 ## 4. Merge
 
 `gh pr merge <n> --merge --delete-branch=false`. Leave the branch in place for now: it is deleted in step 7, only once prod is verified. Never delete `main` or the long-lived dev branch.
+
+Run each `gh` command on its own line, not chained with other commands, so the
+user's permission rules can match it. If the permission check still refuses
+the merge, stop and give the user the exact command to run with the `!`
+prefix; do not look for another route.
 
 ## 5. Deploy, and confirm what actually ran
 
