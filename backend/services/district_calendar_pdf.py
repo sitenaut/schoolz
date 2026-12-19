@@ -174,10 +174,7 @@ async def fetch_pdf(page_url: str) -> tuple[str, bytes] | None:
             # (Washington Township's and Waterford's Finalsite
             # /fs/resource-manager/view/ links behind Cloudflare): keep the
             # file a scraper's browser downloads.
-            pdf = await scraper_client.fetch_raw_bytes(page_url, via="page")
-            if pdf[:5] != b"%PDF-":
-                raise ValueError(f"{page_url} downloads a file that isn't a PDF") from exc
-            return page_url, pdf
+            return page_url, await _browser_pdf(page_url)
     else:
         resp.raise_for_status()
         if resp.content[:5] == b"%PDF-":
@@ -186,8 +183,24 @@ async def fetch_pdf(page_url: str) -> tuple[str, bytes] | None:
     pdf_url = find_pdf_link(html, final_url)
     if not pdf_url:
         return None
-    _, pdf = await scraper_client.get_bytes(pdf_url, headers=_HEADERS)
+    try:
+        _, pdf = await scraper_client.get_bytes(pdf_url, headers=_HEADERS)
+    except scraper_client.ScraperRefused:
+        # The page links the same kind of file, and the scrapers' plain
+        # download is refused by the bot check on every one (Pennsauken,
+        # Sayreville and Springfield Township from 2026-12-04, while the
+        # districts tracked by the file's own address kept working): a
+        # browser gets it.
+        pdf = await _browser_pdf(pdf_url)
     return pdf_url, pdf
+
+
+async def _browser_pdf(url: str) -> bytes:
+    """The file a scraper's browser downloads from `url`, which must be a PDF."""
+    pdf = await scraper_client.fetch_raw_bytes(url, via="page")
+    if pdf[:5] != b"%PDF-":
+        raise ValueError(f"{url} downloads a file that isn't a PDF")
+    return pdf
 
 
 _PARSER_VERSION = b"3"  # bump when title composition or the prompt changes, so stored rows are rebuilt

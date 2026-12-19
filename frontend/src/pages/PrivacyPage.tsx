@@ -287,6 +287,16 @@ export function PrivacyPage() {
             </td>
           </tr>
           <tr>
+            <td>Summer camp reminders: which camps you asked Localz to remind you about, and when</td>
+            <td>Our database</td>
+            <td>
+              Only if you press "Remind me when registration opens" on a camp while signed in. We use it only to
+              email you, at your account's address, when that camp's registration opens or it posts next summer's
+              details. Only you can see your reminders. Remove one on the camp's page or on the Summer camps page;
+              they're deleted with your account.
+            </td>
+          </tr>
+          <tr>
             <td>A child's own login (email, and which child it belongs to)</td>
             <td>Our database, and Supabase for the sign-in</td>
             <td>

@@ -17,6 +17,17 @@
 # started without a document root. The image never runs busybox httpd.
 CVE-2026-140044 exp:2027-01-04
 
+# busybox (busybox, busybox-binsh, ssl_client): a heap overflow in wget when
+# resuming an FTP download. The image's only wget is the HEALTHCHECK's plain
+# HTTP request to 127.0.0.1, never FTP and never a resume.
+CVE-2026-124747 exp:2027-01-04
+
+# busybox (busybox, busybox-binsh, ssl_client): a denial of service via a heap
+# overflow in ash's word splitting (ifsbreakup). The shell only runs the
+# image's own fixed commands (entrypoint scripts, the HEALTHCHECK), never
+# input from a request.
+CVE-2026-38754 exp:2027-01-04
+
 # OpenSSL (libcrypto3, libssl3): two denial-of-service bugs in the QUIC stack.
 # nginx here serves plain HTTP on port 3000 behind Fly's proxy and has no QUIC
 # listener.

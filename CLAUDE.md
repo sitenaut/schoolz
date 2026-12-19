@@ -6,7 +6,7 @@ Guidance for Claude Code working in this repository.
 
 **Local paths and personal identifiers never get committed.** No tracked file (docs, skills, scripts, comments, commit/PR messages) may contain a path into anyone's own machine — `C:\Users\…`, `/mnt/c/…`, `/home/<user>/…`, `/Users/…`, or a `~/…` that points outside the repo — nor a contributor's real name, OS/GitHub username, personal email, or personal account/org name (refer to roles: "the owner", "the dev branch"). Use repo-relative paths; scripts derive locations at runtime (`$PSScriptRoot`, `$(dirname "$0")`, `git rev-parse --show-toplevel`; `wsl` inherits the current directory). Anything machine-specific goes in the untracked `CLAUDE.local.md` (excluded via `.git/info/exclude`). The same goes for real people found in scraped data — no staff names in docs.
 
-**Every branch, commit and PR names its Claude session**: branch `claude-<id8>/<topic>`, the `Claude-Session` line on every commit and PR, and no uncommitted work left in a shared checkout. Rules in the `ship` skill, step 0.
+**Every branch, commit and PR names its Claude session**: branch `claude-<id8>/<topic>`, the `Claude-Session` line on every commit and PR, and no uncommitted work left in a shared checkout. Rules in the `ship-it` skill, step 0.
 
 **Alert findings wait in a private backlog.** At the start of a session, list the open issues labelled `triage` in the private ops repo (`gh issue list -R sitenaut/schoolz-ops --label triage`) and tell the owner what is waiting; don't start a fix without their go-ahead. Each finding is a lead to verify, not a conclusion: add what you verify as a comment on its issue. Findings never go in this repo, which is public.
 
@@ -141,6 +141,7 @@ Docs:
   - The NJ 211 crawl is a guest on their site: robots.txt every run, ≥10 s between requests, never `/api/`, stop on 403/429. Don't speed it up or add retries.
   - Only a *complete* list crawl may mark records missing; free-text search stays in POST bodies, never URLs.
   - `status = "hidden"` is a reviewer's takedown of a listing (a hijacked account, a closed program): anything that sets a listing's status, a refresh above all, must leave a hidden one alone.
+  - Summer camps (`/localz/camps`) load from the bundled `resources/summer_camps.json` each week: a camp listing deleted by hand comes back on the next load, so take one down with Hide.
   - ChildCareNJ (job `resources.childcarenj`): a family child care listing is someone's home - never store its street address or any provider email. Bump `childcarenj.NORMALIZE_VERSION` when `fields()` changes, or stored rows never pick it up.
   - Federal programs (job `resources.federal`): the SAM.gov key goes only in the `X-Api-Key` header. SAM's docs show `?api_key=`, but a URL reaches OTel spans, httpx's log and its error messages, so never put the key in one. SAM gives a bad or expired key an empty 404. USAspending recipients are reviewer suggestions, never listings.
 - **`docs/BACKUPS.md`** — nightly encrypted `pg_dump` to R2 (`.github/workflows/backup.yml`), the restore drill, restoring for real.

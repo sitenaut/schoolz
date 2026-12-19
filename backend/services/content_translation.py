@@ -27,10 +27,13 @@ import json
 import logging
 import os
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 from anthropic import AsyncAnthropic
+from anthropic.types import ToolParam
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +51,17 @@ MODEL = haiku.MODEL
 # but never metered (record_llm_call needs the response) - then the next page
 # load sent the same chunk and timed out again. That was about half the bill.
 CHUNK_SIZE = 10
+# ...and small enough that the reply fits in max_tokens. Ten items with long
+# descriptions ran past 8,192 output tokens (about 1 call in 7, Dec 2026),
+# above all in Hindi, Korean and Chinese, which take several tokens for what
+# English says in one. A chunk is cut when its estimated reply passes this.
+_MAX_TOKENS = 8192
+_CHUNK_TOKEN_BUDGET = 4000
+# Output tokens per English token (about 4 characters), by language: rough
+# and on the high side, since an overestimate only makes one more small call.
+_TOKENS_PER_ENGLISH_TOKEN = {"es": 1.5, "zh": 2.5, "ko": 3.0, "hi": 4.5}
+# The JSON around each item in the reply (n, keys, quotes).
+_TOKENS_PER_ITEM = 25
 # At most this many chunk calls in flight per translate_items(), so a backfill
 # (limit=None, hundreds of items) doesn't fire them all at once.
 _CONCURRENCY = 4
@@ -144,6 +158,11 @@ class _Queued:
     end_date: datetime | None
 
 
+# What translating needs of an item: the row itself in a request, or the
+# worker's copy of it (_Queued) after the request has ended.
+_Item = SchoolContentItem | _Queued
+
+
 _INFLIGHT: dict[tuple[str, str], "asyncio.Future[None]"] = {}
 _cooldown_until = 0.0
 # lang -> {item_id: _Queued}, waiting for the worker.
@@ -155,7 +174,7 @@ def source_hash(title: str, description: str | None) -> str:
     return hashlib.sha256(f"{title}\n{description or ''}".encode()).hexdigest()
 
 
-def _complete(row: ContentTranslation | None, item: SchoolContentItem) -> bool:
+def _complete(row: ContentTranslation | None, item: _Item) -> bool:
     """A stored translation of the item's current English, with everything the
     English has. The model sometimes returns an item without its description
     (the tool's "required" isn't enforced); stored as done, every visitor in
@@ -168,7 +187,7 @@ def _complete(row: ContentTranslation | None, item: SchoolContentItem) -> bool:
     )
 
 
-def _too_old(item: SchoolContentItem) -> bool:
+def _too_old(item: _Item) -> bool:
     when = item.end_date or item.start_date
     if when is None:
         return False
@@ -177,10 +196,14 @@ def _too_old(item: SchoolContentItem) -> bool:
     return when < datetime.now(UTC) - _MAX_AGE
 
 
-def _needs_model(item: SchoolContentItem, lang: str) -> bool:
+def _needs_model(item: _Item, lang: str) -> bool:
     if i18n_strings.rotation_title(item.title, lang) is not None:
         return False
     if _too_old(item):
+        return False
+    if _reply_tokens(item.title, item.description, lang) > _MAX_TOKENS - _TOKENS_PER_ITEM * 4:
+        # Too long to come back whole in one reply: it would be cut off and
+        # dropped on every try, and billed each time. Served in English.
         return False
     return any(c.isalpha() for c in item.title)
 
@@ -196,19 +219,24 @@ async def _call_model(payload: list[dict], lang: str, guidance: str = "") -> dic
     started = time.perf_counter()
     response = await client.messages.create(
         model=MODEL,
-        max_tokens=8192,
+        max_tokens=_MAX_TOKENS,
         **haiku.CALL_KWARGS,
         system=_SYSTEM.format(language=LANGUAGE_NAMES[lang], register=_REGISTER[lang]) + (f"\n- {guidance}" if guidance else ""),
-        tools=[_TOOL],
+        tools=[cast(ToolParam, _TOOL)],
         tool_choice={"type": "tool", "name": "record_translations"},
         messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
     )
     observability.record_llm_call("content_translation", MODEL, response, time.perf_counter() - started)
-    if response.stop_reason == "max_tokens":
-        logger.warning("content_translation_truncated", extra={"lang": lang, "items": len(payload)})
     tool_use = next((b for b in response.content if b.type == "tool_use"), None)
+    rows = list((tool_use.input.get("items") if tool_use else None) or [])
+    if response.stop_reason == "max_tokens":
+        # The reply stopped mid-item: the last one written may end mid-
+        # sentence, and stored it would read as complete and never be asked
+        # for again. Drop it; it stays English and is queued next time.
+        logger.warning("content_translation_truncated", extra={"lang": lang, "items": len(payload), "kept": max(len(rows) - 1, 0)})
+        rows = rows[:-1]
     out: dict[int, tuple[str, str | None]] = {}
-    for row in (tool_use.input.get("items") if tool_use else None) or []:
+    for row in rows:
         if not isinstance(row, dict):
             continue
         n, title = row.get("n"), (row.get("title") or "").strip()
@@ -216,6 +244,31 @@ async def _call_model(payload: list[dict], lang: str, guidance: str = "") -> dic
             description = (row.get("description") or "").strip() or None
             out[n] = (title, description)
     return out
+
+
+def _reply_tokens(title: str, description: str | None, lang: str) -> int:
+    """A rough upper estimate of one item's share of the reply."""
+    english_tokens = (len(title) + len(description or "")) / 4
+    return int(english_tokens * _TOKENS_PER_ENGLISH_TOKEN.get(lang, 4.5)) + _TOKENS_PER_ITEM
+
+
+def chunked(rows: list[tuple[str, str, str | None]], lang: str) -> list[list[tuple[str, str, str | None]]]:
+    """[(item_id, title, description)] in order, cut into calls of at most
+    CHUNK_SIZE items whose estimated reply stays within _CHUNK_TOKEN_BUDGET.
+    An item too long for the budget on its own still gets a call of its own."""
+    chunks: list[list[tuple[str, str, str | None]]] = []
+    current: list[tuple[str, str, str | None]] = []
+    used = 0
+    for row in rows:
+        cost = _reply_tokens(row[1], row[2], lang)
+        if current and (len(current) >= CHUNK_SIZE or used + cost > _CHUNK_TOKEN_BUDGET):
+            chunks.append(current)
+            current, used = [], 0
+        current.append(row)
+        used += cost
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 async def _translate_chunk(chunk: list[tuple[str, str, str | None]], lang: str) -> dict[str, tuple[str, str | None]]:
@@ -256,7 +309,7 @@ async def _save(db: AsyncSession, rows: list[dict]) -> None:
     await db.commit()
 
 
-async def _reuse_by_hash(db: AsyncSession, todo: list[SchoolContentItem], lang: str) -> set[str]:
+async def _reuse_by_hash(db: AsyncSession, todo: Sequence[_Item], lang: str) -> set[str]:
     """Stores a copy of an existing translation for every todo item whose exact
     English text (title + description) was already translated for another
     item. Returns the ids it filled."""
@@ -284,7 +337,7 @@ async def _reuse_by_hash(db: AsyncSession, todo: list[SchoolContentItem], lang: 
     return {r["item_id"] for r in new_rows}
 
 
-async def translate_items(db: AsyncSession, items: list[SchoolContentItem], lang: str, limit: int | None = MAX_ITEMS_PER_REQUEST) -> int:
+async def translate_items(db: AsyncSession, items: Sequence[_Item], lang: str, limit: int | None = MAX_ITEMS_PER_REQUEST) -> int:
     """Makes sure every item that needs one has a fresh stored translation,
     calling the model for the missing/stale ones. Returns how many it newly
     stored. Never raises. `limit=None` translates everything (backfill)."""
@@ -321,7 +374,7 @@ async def translate_items(db: AsyncSession, items: list[SchoolContentItem], lang
 
         saved = 0
         try:
-            chunks = [[(i.id, i.title, i.description) for i in mine[k : k + CHUNK_SIZE]] for k in range(0, len(mine), CHUNK_SIZE)]
+            chunks = chunked([(i.id, i.title, i.description) for i in mine], lang)
             hashes = {i.id: source_hash(i.title, i.description) for i in mine}
             sem = asyncio.Semaphore(_CONCURRENCY)
 
@@ -366,8 +419,8 @@ async def translate_items(db: AsyncSession, items: list[SchoolContentItem], lang
         logger.warning("content_translation_error", extra={"lang": lang, "error": str(exc)})
         try:
             await db.rollback()
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - the request goes on either way
+            logger.warning("content_translation_rollback_failed", exc_info=True)
         return 0
 
 
@@ -458,7 +511,7 @@ async def apply_translations(db: AsyncSession, items: list[SchoolContentItem], l
         row = stored.get(i.id)
         if fixed is not None:
             out[i.id] = Localized(fixed, i.description, False)
-        elif _complete(row, i):
+        elif row is not None and _complete(row, i):
             out[i.id] = Localized(row.title, row.description, True)
         else:
             out[i.id] = Localized(i.title, i.description, False)

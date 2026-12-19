@@ -2072,6 +2072,83 @@ class ResourceService(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 
 
+class CampDetails(Base):
+    """What a parent compares summer camps by, for one Localz listing
+    (migration 0160, resources/camps.py). The listing itself is an ordinary
+    `resource_services` row - our own (source "camps") or a ChildCareNJ /
+    NJ 211 camp the camp list matched - so search, the chatbot and the
+    provider portal treat camps like any other listing.
+
+    `season_year` is the summer the details are from: most camps post next
+    summer only in the new year, so a card shows last summer's details,
+    labelled. `confirmed` is False when they came from a directory or search
+    results rather than the camp's own pages."""
+
+    __tablename__ = "camp_details"
+
+    resource_service_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("resource_services.id", ondelete="CASCADE"), primary_key=True
+    )
+    # The camp list's key for the program (resources/summer_camps.json).
+    source_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    season_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # resources/camps.SUBJECTS keys.
+    subjects: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list, server_default="{}")
+    age_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    age_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # -1 = Pre-K, 0 = kindergarten.
+    grade_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    grade_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ages_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dates_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hours_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    price_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    price_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    free: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    financial_aid: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    registration_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    registration_platform: Mapped[str | None] = mapped_column(Text, nullable=True)
+    registration_opens_on: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    registration_opens_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What the camp says about next summer ("2027 dates posted in January").
+    next_season_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    source_urls: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list, server_default="{}")
+    checked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+    def assign(self, details: dict) -> None:
+        """Take the camp list's details (resources/camps.details) as this
+        row's own columns. Only camp_details columns: the listing's fields go
+        through ownership.apply_source_fields."""
+        for column, value in details.items():
+            setattr(self, column, value)
+
+
+class CampReminder(Base):
+    """One signed-in person's "remind me when registration opens" for one
+    camp (resources.camp_reminders). Keyed on the account, deleted with it.
+    Sends at most one email when registration opens and one when the camp
+    posts a newer summer than `season_year`, the one shown when it was set."""
+
+    __tablename__ = "camp_reminders"
+    __table_args__ = (UniqueConstraint("user_id", "resource_service_id", name="uq_camp_reminder"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    resource_service_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("resource_services.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    season_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    opens_sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    posted_sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
 class ResourcePrivateAddress(Base):
     """A listing's address that is never published: a confidential location
     (domestic violence shelter, safe house, youth shelter) or the mailing

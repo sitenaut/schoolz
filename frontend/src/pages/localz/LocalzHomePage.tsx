@@ -122,6 +122,11 @@ export function LocalzHomePage() {
               ) : null}
             </Link>
           ))}
+          <Link to="/localz/camps" className="localz-tile">
+            <CategoryIcon category="kids-family" />
+            <span className="localz-tile-label">{t("Summer camps")}</span>
+            <span className="localz-tile-blurb">{t("Theatre, dance, sports, STEM and day camps")}</span>
+          </Link>
         </nav>
       )}
 

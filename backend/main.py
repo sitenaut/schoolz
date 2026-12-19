@@ -44,6 +44,7 @@ from routers import auth as auth_router  # noqa: E402
 from routers import bucket3 as bucket3_router  # noqa: E402
 from routers import budgets as budgets_router  # noqa: E402
 from routers import calendar as calendar_router  # noqa: E402
+from routers import camps as camps_router  # noqa: E402
 from routers import capture_devices as capture_devices_router  # noqa: E402
 from routers import chat as chat_router  # noqa: E402
 from routers import checks as checks_router  # noqa: E402
@@ -339,6 +340,7 @@ app.include_router(districts_router.router)
 app.include_router(directory_router.router)
 app.include_router(calendar_router.router)
 app.include_router(local_events_router.router)
+app.include_router(camps_router.router)
 app.include_router(resources_router.router)
 app.include_router(saved_profile_router.router)
 app.include_router(provider_portal_router.router)

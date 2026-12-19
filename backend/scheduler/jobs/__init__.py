@@ -25,6 +25,7 @@ from . import (
     preschool_team_scan,  # noqa: F401
     presence_menu_scan,  # noqa: F401
     ptboard_scan,  # noqa: F401
+    resources_camps,  # noqa: F401
     resources_checkin,  # noqa: F401
     resources_childcare,  # noqa: F401
     resources_federal,  # noqa: F401

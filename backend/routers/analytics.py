@@ -36,7 +36,7 @@ _BUDGET_PAGE_RE = re.compile(r"^/budgets/([^/]{1,100})$")
 # its home, its category pages, the provider landing page, and every listing
 # as one row. Which listing someone opened is never recorded - the privacy
 # page promises that - so /localz/r/<id> always lands on /localz/r/:id.
-_LOCALZ_PATHS = {"/localz", "/localz/providers"} | {f"/localz/{key}" for key in LOCALZ_CATEGORIES}
+_LOCALZ_PATHS = {"/localz", "/localz/providers", "/localz/camps"} | {f"/localz/{key}" for key in LOCALZ_CATEGORIES}
 _LOCALZ_LISTING_RE = re.compile(r"^/localz/r/[^/]{1,100}$")
 
 

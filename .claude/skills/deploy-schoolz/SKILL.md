@@ -76,7 +76,7 @@ next push redeploys that app; that is harmless.
    ```
    (Don't delete the branch at merge time. Once the deploy is verified in prod,
    delete the PR's own branch, remote and local, with `git branch -d` - see the
-   `ship` skill, step 7. Never the long-lived dev branch or `main`.)
+   `ship-it` skill, step 7. Never the long-lived dev branch or `main`.)
 
 5. **Find the Deploy run the merge started:**
    ```

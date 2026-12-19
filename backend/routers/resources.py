@@ -27,8 +27,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import database
 from database import get_db
-from models import ResourceService
+from models import CampDetails, ResourceService
 from resources import childcarenj, nj211, portal, search_terms
+from resources.camps import CampDetailOut, camp_detail
 from resources.categories import CATEGORIES, categories_for_code
 from resources.eligibility import criteria_for
 from services.response_cache import SingleFlightTTLCache
@@ -225,6 +226,8 @@ class ResourceDetailOut(ResourceSummaryOut):
     # False for a family child care home: someone's house, so its page asks
     # search engines to leave it out (and it's never in the sitemap).
     indexable: bool = True
+    # Summer camp details (resources/camps.py), for a listing the camp list covers.
+    camp: CampDetailOut | None = None
 
 
 def _escape_like(text: str) -> str:
@@ -465,7 +468,11 @@ async def nearby_resources(body: NearbyIn, db: AsyncSession = Depends(get_db)) -
             .order_by(ResourceService.id)
         )
     ).all()
-    return NearbyOut(points=[(r[0], round(r[1], 3), round(r[2], 3), bool(r[3])) for r in rows])
+    points = []
+    for listing_id, lat, lon, statewide in rows:
+        if lat is not None and lon is not None:  # the box test already leaves these out
+            points.append((listing_id, round(lat, 3), round(lon, 3), bool(statewide)))
+    return NearbyOut(points=points)
 
 
 @router.post("/by-ids", response_model=list[ResourceSummaryOut])
@@ -518,4 +525,5 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> 
         source_url=_source_url(row),
         updated_at=row.updated_at,
         indexable=not childcarenj.is_home_listing(row.source, list(row.taxonomy_codes or [])),
+        camp=camp_detail(await db.get(CampDetails, row.id)),
     )

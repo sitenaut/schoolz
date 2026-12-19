@@ -30,6 +30,7 @@ const BudgetDistrictPage = lazyPage(() => import("./pages/BudgetDistrictPage").t
 const LocalPage = lazyPage(() => import("./pages/LocalPage").then((m) => m.LocalPage));
 const LocalzHomePage = lazyPage(() => import("./pages/localz/LocalzHomePage").then((m) => m.LocalzHomePage));
 const LocalzCategoryPage = lazyPage(() => import("./pages/localz/LocalzCategoryPage").then((m) => m.LocalzCategoryPage));
+const LocalzCampsPage = lazyPage(() => import("./pages/localz/LocalzCampsPage").then((m) => m.LocalzCampsPage));
 const LocalzResourcePage = lazyPage(() => import("./pages/localz/LocalzResourcePage").then((m) => m.LocalzResourcePage));
 const ProvidersPage = lazyPage(() => import("./pages/localz/providers/ProvidersPage").then((m) => m.ProvidersPage));
 const ProviderPortalPage = lazyPage(() => import("./pages/localz/providers/ProviderPortalPage").then((m) => m.ProviderPortalPage));
@@ -278,6 +279,7 @@ export function Routed() {
           <Route path="/local" element={<LocalPage />} />
           <Route path="/localz" element={<LocalzHomePage />} />
           <Route path="/localz/r/:resourceId" element={<LocalzResourcePage />} />
+          <Route path="/localz/camps" element={<LocalzCampsPage />} />
           <Route path="/localz/providers" element={<ProvidersPage />} />
           <Route path="/localz/providers/portal" element={<ProviderPortalPage />} />
           <Route path="/localz/providers/requests/:requestId" element={<ProviderRequestPage />} />
