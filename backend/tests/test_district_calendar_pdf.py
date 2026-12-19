@@ -237,6 +237,48 @@ async def test_a_calendar_address_a_browser_downloads_behind_a_bot_check(monkeyp
 
 
 @pytest.mark.anyio
+async def test_a_linked_calendar_file_the_bot_check_refuses_is_downloaded_by_a_browser(monkeypatch):
+    # Pennsauken, Sayreville and Springfield Township, 2026-12-04: the tracked
+    # page links a Finalsite file behind Cloudflare, and the scrapers' plain
+    # download of it got 403 on every one.
+    import httpx
+
+    import scraper_client
+    from services import district_calendar_pdf
+
+    page = "https://www.pennsauken.net/calendars"
+    file_url = "https://www.pennsauken.net/fs/resource-manager/view/202275b0"
+    html = f'<a data-file-name="2026-2027 District Calendar.pdf" href="{file_url}">District Calendar</a>'
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        district_calendar_pdf.httpx, "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=html)), **kw),
+    )
+
+    async def refused(url, *, headers=None, timeout_s=30.0):
+        raise scraper_client.ScraperRefused(f"no scraper returned the file for {url}: a: HTTP 403")
+
+    asked = []
+
+    async def raw(url, timeout_ms=45_000, via="request"):
+        asked.append((url, via))
+        return b"%PDF-1.7 calendar"
+
+    monkeypatch.setattr(scraper_client, "get_bytes", refused)
+    monkeypatch.setattr(scraper_client, "fetch_raw_bytes", raw)
+    assert await district_calendar_pdf.fetch_pdf(page) == (file_url, b"%PDF-1.7 calendar")
+    assert asked == [(file_url, "page")]
+
+    # When the browser is refused too, the run is still recorded as blocked.
+    async def browser_refused(url, timeout_ms=45_000, via="request"):
+        raise scraper_client.ScraperRefused("no scraper returned the file")
+
+    monkeypatch.setattr(scraper_client, "fetch_raw_bytes", browser_refused)
+    with pytest.raises(scraper_client.ScraperRefused):
+        await district_calendar_pdf.fetch_pdf(page)
+
+
+@pytest.mark.anyio
 async def test_an_unchanged_pdf_narrows_stored_rows_by_a_closing_parenthetical(monkeypatch):
     # Carteret's "(High School)" rows were stored before the parenthetical was
     # read as scoping; the next run of the same file narrows them, no model call.

@@ -43,6 +43,9 @@ Per-district notes moved out of `docs/ONBOARDING_CRAWL_GUIDE.md` so a crawler lo
     href="/fs/resource-manager/view/<uuid>">`) with no `.pdf` in the href, and a
     school's direct-linked `CarsonCalendarforSept2026.pdf` sits further down;
     `district_calendar_pdf.find_pdf_link` checks resource-manager anchors first.
+    Since December 2026 the wrapper sits behind a bot check that refuses the scrapers'
+    plain download (`via="request"`) but lets a browser through, so `fetch_pdf` falls
+    back to a browser (`via="page"`) for a linked file as well as for a tracked one.
   - **Resource lists are often `<button data-resource-uuid>` with no href** (Spear
     Point pages); `/fs/resource-manager/view/<uuid>` on the school host redirects to the
     file. The nearby label belongs to the *previous* item, so identify a uuid by the
