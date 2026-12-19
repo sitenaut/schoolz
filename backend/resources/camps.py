@@ -280,8 +280,7 @@ async def load(db: AsyncSession, records: list[dict] | None = None) -> dict:
         else:
             summary["changed"] += 1
         current.resource_service_id = row.id
-        for attr, value in camp.items():
-            setattr(current, attr, value)
+        current.assign(camp)
         current.content_hash = digest
         taken.add(row.id)
     gone = [k for k in existing if k not in seen]

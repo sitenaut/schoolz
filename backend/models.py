@@ -2122,6 +2122,13 @@ class CampDetails(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 
+    def assign(self, details: dict) -> None:
+        """Take the camp list's details (resources/camps.details) as this
+        row's own columns. Only camp_details columns: the listing's fields go
+        through ownership.apply_source_fields."""
+        for column, value in details.items():
+            setattr(self, column, value)
+
 
 class CampReminder(Base):
     """One signed-in person's "remind me when registration opens" for one

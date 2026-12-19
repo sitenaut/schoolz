@@ -4,5 +4,5 @@
 useDefault = true
 
 [allowlist]
-description = "Build arguments compiled into the public web bundle: client IDs and publishable keys, public by design"
-paths = ['''^frontend/fly\.toml$''']
+description = "Public by design: build arguments compiled into the web bundle (client IDs, publishable keys), and the summer camp list, whose long slugs after \"key\" read as API keys"
+paths = ['''^frontend/fly\.toml$''', '''^backend/resources/summer_camps\.json$''']
