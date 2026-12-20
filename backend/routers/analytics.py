@@ -36,7 +36,13 @@ _BUDGET_PAGE_RE = re.compile(r"^/budgets/([^/]{1,100})$")
 # its home, its category pages, the provider landing page, and every listing
 # as one row. Which listing someone opened is never recorded - the privacy
 # page promises that - so /localz/r/<id> always lands on /localz/r/:id.
-_LOCALZ_PATHS = {"/localz", "/localz/providers", "/localz/camps"} | {f"/localz/{key}" for key in LOCALZ_CATEGORIES}
+# Summer camp listings are one row of their own, /localz/r/:camp, which the
+# listing page sends in place of /localz/r/:id once it knows the listing is a
+# camp: a kind of listing, never which one.
+CAMP_LISTING_PATH = "/localz/r/:camp"
+_LOCALZ_PATHS = {"/localz", "/localz/providers", "/localz/camps", CAMP_LISTING_PATH} | {
+    f"/localz/{key}" for key in LOCALZ_CATEGORIES
+}
 _LOCALZ_LISTING_RE = re.compile(r"^/localz/r/[^/]{1,100}$")
 
 

@@ -18,7 +18,7 @@ import { CURRENT_LANG, ROUTER_BASENAME } from "../lib/i18n";
 import { gaEvent, gaPageView, gaSetUserProperties, schoolViews, setAnalyticsPausedForPage, setInternalTraffic } from "../lib/analytics";
 import { getFaro } from "../lib/telemetry";
 import { trackEvent } from "../lib/track";
-import { countVisit, visitSource } from "../lib/visits";
+import { LISTING_ROUTE, countVisit, visitSource } from "../lib/visits";
 import { invitePath, loadPendingInvite } from "../lib/pendingInvite";
 import { useKeyboardViewportReset } from "../lib/keyboardReset";
 import { useSeasons } from "../lib/seasonal";
@@ -34,7 +34,7 @@ const ROUTE_TEMPLATES: [RegExp, string][] = [
   [/^\/invites\/[^/]+$/, "/invites/:token"],
   [/^\/student-invites\/[^/]+$/, "/student-invites/:token"],
   [/^\/seasonal\/[^/]+$/, "/seasonal/:season"],
-  [/^\/localz\/r\/[^/]+$/, "/localz/r/:id"],
+  [/^\/localz\/r\/[^/]+$/, LISTING_ROUTE],
   [/^\/budgets\/[^/]+$/, "/budgets/:slug"],
 ];
 
@@ -164,8 +164,9 @@ export function AppShell() {
     // Server-side counterpart to the RUM event above: RUM is the richer
     // signal, this is the one that still works behind an ad blocker. A
     // school page is counted per school and a budget page per district (the
-    // backend checks the slug).
-    countVisit(schoolMatch || budgetMatch ? pathname : route);
+    // backend checks the slug). A Localz listing counts itself once it has
+    // loaded (LocalzResourcePage): only then is it known to be a camp or not.
+    if (route !== LISTING_ROUTE) countVisit(schoolMatch || budgetMatch ? pathname : route);
     fromRouteRef.current = route;
   }, [pathname]);
 

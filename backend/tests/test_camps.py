@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 
 import database
 from main import app
-from models import CampDetails, CampReminder, OutboundEmail, ResourceService
+from models import CampDetails, CampReminder, OutboundEmail, ResourceService, User
 from resources import camps
 from scheduler.jobs import resources_camps
 from tests.test_account import _register
@@ -283,6 +283,38 @@ async def test_reminders_need_an_account_and_belong_to_it():
         assert (await client.put(f"/camps/reminders/{await _seed_plain()}", headers=mine)).status_code == 404
         assert (await client.delete(f"/camps/reminders/{listing_id}", headers=mine)).status_code == 204
         assert (await client.get("/camps/reminders", headers=mine)).json() == []
+
+
+async def test_an_admin_sees_how_many_reminders_each_camp_has_and_never_whose():
+    busy, quiet = _record(), _record()
+    await _load([busy, quiet])
+    busy_id = (await _details(busy["key"])).resource_service_id
+    quiet_id = (await _details(quiet["key"])).resource_service_id
+    async with _client() as client:
+        _, _, first = await _register(client)
+        _, _, second = await _register(client)
+        for headers, listing_id in ((first, busy_id), (second, busy_id), (second, quiet_id)):
+            assert (await client.put(f"/camps/reminders/{listing_id}", headers=headers)).status_code == 204
+        assert (await client.get("/camps/reminder-counts")).status_code == 401
+        assert (await client.get("/camps/reminder-counts", headers=first)).status_code == 403
+        me = (await client.get("/auth/me", headers=first)).json()
+        async with database.SessionLocal() as db:
+            await db.execute(update(User).where(User.id == me["id"]).values(is_admin=True))
+            await db.commit()
+        res = await client.get("/camps/reminder-counts", headers=first)
+        assert res.status_code == 200, res.text
+        counts = res.json()
+
+    by_camp = {c["resource_service_id"]: c for c in counts["camps"]}
+    assert by_camp[busy_id]["reminders"] == 2 and by_camp[quiet_id]["reminders"] == 1
+    assert by_camp[busy_id]["name"] == busy["program_name"]
+    order = [c["resource_service_id"] for c in counts["camps"]]
+    assert order.index(busy_id) < order.index(quiet_id)  # most asked-for first
+    assert counts["reminders"] >= 3 and counts["people"] >= 2
+    # Counts and the camp, nothing of the people behind them.
+    assert set(counts) == {"reminders", "people", "camps"}
+    assert all(set(c) == {"resource_service_id", "name", "reminders"} for c in counts["camps"])
+    assert me["email"] not in res.text
 
 
 async def test_deleting_the_account_deletes_its_camp_reminders():

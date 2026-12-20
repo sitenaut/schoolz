@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { countVisit, visitSource } from "./visits";
+import { countVisit, listingVisitPath, visitSource } from "./visits";
 
 function sentSource(fetchMock: ReturnType<typeof vi.fn>): string {
   const init = fetchMock.mock.calls[0][1] as RequestInit;
@@ -57,5 +57,17 @@ describe("visit source", () => {
     visits.countVisit("/calendar");
     expect(fetchMock).not.toHaveBeenCalled();
     vi.doUnmock("./prerenderReady");
+  });
+});
+
+describe("a Localz listing's visit", () => {
+  it("is counted with the camps when the listing is a camp, else with every other listing", () => {
+    expect(listingVisitPath({ camp: { season_year: 2026 } })).toBe("/localz/r/:camp");
+    expect(listingVisitPath({ camp: null })).toBe("/localz/r/:id");
+    expect(listingVisitPath({})).toBe("/localz/r/:id");
+  });
+
+  it("is counted with the other listings when the listing is gone or didn't load", () => {
+    expect(listingVisitPath(null)).toBe("/localz/r/:id");
   });
 });

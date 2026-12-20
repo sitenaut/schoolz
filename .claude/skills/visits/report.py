@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Prints the prod visit report from page_visits (GET /page-views).
+"""Prints the prod visit report from page_visits (GET /page-views), and what
+is counted about summer camps (GET /camps/reminder-counts).
 
     python3 .claude/skills/visits/report.py [days]     # default 10
 
@@ -19,13 +20,22 @@ ROOT = Path(__file__).resolve().parents[3]
 TZ = ZoneInfo("America/New_York")
 days = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 
-out = subprocess.run(
-    ["bash", str(ROOT / "scripts/schoolz-api.sh"), "prod", "GET", f"/page-views?days={days}"],
-    capture_output=True, text=True,
-)
-body, _, status = out.stdout.rpartition("\nHTTP ")
-if out.returncode != 0 or status.strip() != "200":
-    sys.exit(f"API call failed (HTTP {status.strip() or '?'}): {(body or out.stderr).strip()[:300]}\n"
+
+
+def api_get(path: str) -> tuple[str, str]:
+    """The body and HTTP status of a prod GET ("?" when the call itself failed)."""
+    out = subprocess.run(
+        ["bash", str(ROOT / "scripts/schoolz-api.sh"), "prod", "GET", path], capture_output=True, text=True
+    )
+    body, _, status = out.stdout.rpartition("\nHTTP ")
+    if out.returncode != 0:
+        return body or out.stderr, "?"
+    return body, status.strip()
+
+
+body, status = api_get(f"/page-views?days={days}")
+if status != "200":
+    sys.exit(f"API call failed (HTTP {status}): {body.strip()[:300]}\n"
              "403 means the saved key lacks analytics.view - run: bash scripts/schoolz-api.sh login prod")
 rows = json.loads(body)["rows"]
 
@@ -101,3 +111,25 @@ for day, name in ((yesterday, "Yesterday"), (today, "Today so far")):
     print(f"  {'(all budget pages)':<45}{budgets:>4}")
     print(f"  {'(all school pages)':<45}{schools:>4}")
     print(f"  {'(crawler loads, not in the counts above)':<45}{crawlers(day, by_day[day]):>4}\n")
+
+# Summer camps: the camps page, camp listings (one row for all of them, apart
+# from other Localz listings from the day that split shipped), and reminders.
+CAMPS_PAGE, CAMP_LISTINGS = "/localz/camps", "/localz/r/:camp"
+print(f"## Summer camps (outside visits, last {days} days)")
+print(f"{'day':<16}{'camps page':>11}{'camp listings':>15}")
+for day in sorted(by_path):
+    page, listings = (outside(by_path[day].get(p, collections.Counter())) for p in (CAMPS_PAGE, CAMP_LISTINGS))
+    if page or listings:
+        print(f"{datetime.strptime(day, '%Y-%m-%d').strftime('%a %b %-d'):<16}{page:>11}{listings:>15}")
+totals = [sum(outside(paths.get(p, collections.Counter())) for paths in by_path.values()) for p in (CAMPS_PAGE, CAMP_LISTINGS)]
+print(f"{'total':<16}{totals[0]:>11}{totals[1]:>15}")
+body, status = api_get("/camps/reminder-counts")
+if status != "200":
+    print(f"Reminders: not available (HTTP {status})")
+else:
+    counts = json.loads(body)
+    print(f"Reminders set now: {counts['reminders']}, by {counts['people']} accounts, on {len(counts['camps'])} camps")
+    for camp in counts["camps"][:15]:
+        print(f"  {camp['reminders']:>4}  {camp['name']}")
+    if len(counts["camps"]) > 15:
+        print(f"  ... and {len(counts['camps']) - 15} more camps")

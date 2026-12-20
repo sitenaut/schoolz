@@ -65,6 +65,17 @@ function sanitize(value: string): string {
   return cleaned || "other";
 }
 
+/** The route every Localz listing has (AppShell's template for /localz/r/<id>). */
+export const LISTING_ROUTE = "/localz/r/:id";
+
+/** The path a Localz listing's visit is counted under: summer camp listings
+ * as one group, every other listing as another. A kind of listing, never
+ * which one - /privacy promises the listing someone opens isn't recorded.
+ * `listing` is null when it couldn't be loaded or is gone. */
+export function listingVisitPath(listing: { camp?: unknown } | null): string {
+  return listing?.camp ? "/localz/r/:camp" : LISTING_ROUTE;
+}
+
 /** Counts one visit to `path`, at most once per browser session, so the
  * number reads as "people who came to this page" rather than being
  * inflated by back-and-forth navigation.

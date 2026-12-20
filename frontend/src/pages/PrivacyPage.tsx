@@ -26,7 +26,7 @@ export function PrivacyPage() {
         path="/privacy"
       />
       <h2>Privacy &amp; cookies</h2>
-      <p className="note">Last updated December 2, 2026.</p>
+      <p className="note">Last updated December 20, 2026.</p>
 
       <p>
         schoolz ("we", "us") helps parents and guardians in South Jersey keep up with their kids' schools, and
@@ -165,7 +165,9 @@ export function PrivacyPage() {
               So we can tell whether a post about this project actually reached anyone.{" "}
               <strong>This is a running tally, not a record of you</strong> — we store one number per page, per
               day, per source, and nothing else. No id, no IP, no profile, no cookie, nothing that could be traced
-              back to a person or linked between visits. If a link brings you here with a tracking code attached
+              back to a person or linked between visits. Localz listings are counted together, never one by one:
+              summer camps as one group and every other listing as another, so the tally can't say which listing
+              anyone opened. If a link brings you here with a tracking code attached
               (Facebook adds one), we read it once to label the visit "facebook", and the tally keeps nothing else
               of it. It does stay in the page's address, so it appears in our web server's request log (see Fly.io
               under "Third parties"), but Google Analytics never receives it (below).
@@ -292,8 +294,9 @@ export function PrivacyPage() {
             <td>
               Only if you press "Remind me when registration opens" on a camp while signed in. We use it only to
               email you, at your account's address, when that camp's registration opens or it posts next summer's
-              details. Only you can see your reminders. Remove one on the camp's page or on the Summer camps page;
-              they're deleted with your account.
+              details. Only you can see your reminders; our team sees only how many reminders each camp has, never
+              whose they are. Remove one on the camp's page or on the Summer camps page; they're deleted with your
+              account.
             </td>
           </tr>
           <tr>
