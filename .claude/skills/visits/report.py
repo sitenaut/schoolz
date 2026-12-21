@@ -112,20 +112,30 @@ for day, name in ((yesterday, "Yesterday"), (today, "Today so far")):
     print(f"  {'(all school pages)':<45}{schools:>4}")
     print(f"  {'(crawler loads, not in the counts above)':<45}{crawlers(day, by_day[day]):>4}\n")
 
-# Summer camps: the camps page, camp listings (one row for all of them, apart
-# from other Localz listings from the day that split shipped), and reminders.
+# Summer camps: visits to the camps page, visits that opened a camp's own
+# page, and reminders. Camp listings share one row (the name the browser sends,
+# frontend/src/lib/visits.ts), apart from the other Localz listings only from
+# the day that split shipped: before it a camp counted as /localz/r/:id.
 CAMPS_PAGE, CAMP_LISTINGS = "/localz/camps", "/localz/r/:camp"
+split_since = min((r["day"] for r in rows if r["path"] == CAMP_LISTINGS), default=None)
+
+
+def camp_visits(day: str) -> tuple[int, int]:
+    return tuple(outside(by_path[day].get(p, collections.Counter())) for p in (CAMPS_PAGE, CAMP_LISTINGS))
+
+
 print(f"## Summer camps (outside visits, last {days} days)")
-print(f"{'day':<16}{'camps page':>11}{'camp listings':>15}")
-for day in sorted(by_path):
-    page, listings = (outside(by_path[day].get(p, collections.Counter())) for p in (CAMPS_PAGE, CAMP_LISTINGS))
-    if page or listings:
-        print(f"{datetime.strptime(day, '%Y-%m-%d').strftime('%a %b %-d'):<16}{page:>11}{listings:>15}")
-totals = [sum(outside(paths.get(p, collections.Counter())) for paths in by_path.values()) for p in (CAMPS_PAGE, CAMP_LISTINGS)]
-print(f"{'total':<16}{totals[0]:>11}{totals[1]:>15}")
+print(f"{'day':<16}{'camps page':>11}{'opened a camp':>15}")
+camp_days = {day: camp_visits(day) for day in sorted(by_path)}
+for day, (page, opened) in camp_days.items():
+    if page or opened:
+        print(f"{datetime.strptime(day, '%Y-%m-%d').strftime('%a %b %-d'):<16}{page:>11}{opened:>15}")
+print(f"{'total':<16}{sum(p for p, _ in camp_days.values()):>11}{sum(o for _, o in camp_days.values()):>15}")
+print("(opened a camp: visits that opened at least one camp's own page, counted once per visit; "
+      + (f"counted from {split_since})" if split_since else "none counted yet in this window)"))
 body, status = api_get("/camps/reminder-counts")
 if status != "200":
-    print(f"Reminders: not available (HTTP {status})")
+    print(f"Reminders: couldn't be read (HTTP {status}; 404 means the deploy that adds them hasn't happened)")
 else:
     counts = json.loads(body)
     print(f"Reminders set now: {counts['reminders']}, by {counts['people']} accounts, on {len(counts['camps'])} camps")

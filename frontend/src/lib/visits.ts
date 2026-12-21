@@ -67,13 +67,24 @@ function sanitize(value: string): string {
 
 /** The route every Localz listing has (AppShell's template for /localz/r/<id>). */
 export const LISTING_ROUTE = "/localz/r/:id";
+/** The row camp listings are counted on. The backend's allowlist has to name
+ * it too (`CAMP_LISTING_PATH`, routers/analytics.py), or the server files it
+ * under LISTING_ROUTE without a word; the visit report reads it by this name. */
+export const CAMP_LISTING_PATH = "/localz/r/:camp";
+
+/** Whether the shell counts a visit to `route` when the address changes.
+ * Not a Localz listing: its page counts it once the listing has loaded
+ * (LocalzResourcePage), so counting here too would count it twice. */
+export function shellCountsVisit(route: string): boolean {
+  return route !== LISTING_ROUTE;
+}
 
 /** The path a Localz listing's visit is counted under: summer camp listings
  * as one group, every other listing as another. A kind of listing, never
  * which one - /privacy promises the listing someone opens isn't recorded.
  * `listing` is null when it couldn't be loaded or is gone. */
-export function listingVisitPath(listing: { camp?: unknown } | null): string {
-  return listing?.camp ? "/localz/r/:camp" : LISTING_ROUTE;
+export function listingVisitPath(listing: { is_camp?: boolean } | null): string {
+  return listing?.is_camp ? CAMP_LISTING_PATH : LISTING_ROUTE;
 }
 
 /** Counts one visit to `path`, at most once per browser session, so the

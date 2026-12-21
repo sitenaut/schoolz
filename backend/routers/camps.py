@@ -72,6 +72,7 @@ class ReminderCountsOut(BaseModel):
 
 
 def _is_camp():
+    """A camp, as a query filter; `resources.camps.is_camp` is the same rule for a loaded row."""
     return or_(ResourceService.taxonomy_codes.contains([camps.CAMP_CODE]), CampDetails.resource_service_id.is_not(None))
 
 

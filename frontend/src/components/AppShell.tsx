@@ -18,7 +18,7 @@ import { CURRENT_LANG, ROUTER_BASENAME } from "../lib/i18n";
 import { gaEvent, gaPageView, gaSetUserProperties, schoolViews, setAnalyticsPausedForPage, setInternalTraffic } from "../lib/analytics";
 import { getFaro } from "../lib/telemetry";
 import { trackEvent } from "../lib/track";
-import { LISTING_ROUTE, countVisit, visitSource } from "../lib/visits";
+import { LISTING_ROUTE, countVisit, shellCountsVisit, visitSource } from "../lib/visits";
 import { invitePath, loadPendingInvite } from "../lib/pendingInvite";
 import { useKeyboardViewportReset } from "../lib/keyboardReset";
 import { useSeasons } from "../lib/seasonal";
@@ -166,7 +166,7 @@ export function AppShell() {
     // school page is counted per school and a budget page per district (the
     // backend checks the slug). A Localz listing counts itself once it has
     // loaded (LocalzResourcePage): only then is it known to be a camp or not.
-    if (route !== LISTING_ROUTE) countVisit(schoolMatch || budgetMatch ? pathname : route);
+    if (shellCountsVisit(route)) countVisit(schoolMatch || budgetMatch ? pathname : route);
     fromRouteRef.current = route;
   }, [pathname]);
 

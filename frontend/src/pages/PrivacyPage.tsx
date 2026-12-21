@@ -26,7 +26,7 @@ export function PrivacyPage() {
         path="/privacy"
       />
       <h2>Privacy &amp; cookies</h2>
-      <p className="note">Last updated December 20, 2026.</p>
+      <p className="note">Last updated December 21, 2026.</p>
 
       <p>
         schoolz ("we", "us") helps parents and guardians in South Jersey keep up with their kids' schools, and

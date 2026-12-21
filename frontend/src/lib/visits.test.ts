@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { countVisit, listingVisitPath, visitSource } from "./visits";
+import { countVisit, listingVisitPath, shellCountsVisit, visitSource } from "./visits";
 
 function sentSource(fetchMock: ReturnType<typeof vi.fn>): string {
   const init = fetchMock.mock.calls[0][1] as RequestInit;
@@ -62,12 +62,18 @@ describe("visit source", () => {
 
 describe("a Localz listing's visit", () => {
   it("is counted with the camps when the listing is a camp, else with every other listing", () => {
-    expect(listingVisitPath({ camp: { season_year: 2026 } })).toBe("/localz/r/:camp");
-    expect(listingVisitPath({ camp: null })).toBe("/localz/r/:id");
+    expect(listingVisitPath({ is_camp: true })).toBe("/localz/r/:camp");
+    expect(listingVisitPath({ is_camp: false })).toBe("/localz/r/:id");
+    // A listing from an API that doesn't say yet (a deploy in between).
     expect(listingVisitPath({})).toBe("/localz/r/:id");
   });
 
   it("is counted with the other listings when the listing is gone or didn't load", () => {
     expect(listingVisitPath(null)).toBe("/localz/r/:id");
+  });
+
+  it("is left to the listing's page: the shell counts every route but a listing's", () => {
+    expect(shellCountsVisit("/localz/r/:id")).toBe(false);
+    for (const route of ["/", "/localz", "/localz/camps", "/schools/:schoolId"]) expect(shellCountsVisit(route)).toBe(true);
   });
 });

@@ -38,7 +38,9 @@ _BUDGET_PAGE_RE = re.compile(r"^/budgets/([^/]{1,100})$")
 # page promises that - so /localz/r/<id> always lands on /localz/r/:id.
 # Summer camp listings are one row of their own, /localz/r/:camp, which the
 # listing page sends in place of /localz/r/:id once it knows the listing is a
-# camp: a kind of listing, never which one.
+# camp: a kind of listing, never which one. The browser names the row the same
+# way (frontend/src/lib/visits.ts); a path missing from this list would match
+# the listing pattern below and be counted as any other listing.
 CAMP_LISTING_PATH = "/localz/r/:camp"
 _LOCALZ_PATHS = {"/localz", "/localz/providers", "/localz/camps", CAMP_LISTING_PATH} | {
     f"/localz/{key}" for key in LOCALZ_CATEGORIES

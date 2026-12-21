@@ -605,7 +605,9 @@ posts the next, and signed-in people can ask for a reminder.
 - **What is counted** (the `visits` skill's report shows all three): visits
   to the camps page; camp listings opened, as one `page_visits` row for all
   of them (`/localz/r/:camp`), which the listing page sends in place of
-  `/localz/r/:id` once the listing has loaded and is known to be a camp; and
+  `/localz/r/:id` once the listing has loaded and says it is a camp (`is_camp`
+  on `GET /resources/{id}`: the camps page's own rule, so another source's
+  camp with no details counts too); and
   how many reminders each camp has (`GET /camps/reminder-counts`,
   `analytics.view`), never whose. Which camp someone opened, and what they
   filtered by, are not counted. `/privacy` says all of this.
