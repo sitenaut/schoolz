@@ -5,7 +5,8 @@ around a place at once (a few hundred at most): the phone filters by
 subject and age and sorts closest first, so the server hears no more than
 `/resources/nearby` does - a county and a box snapped to the half-degree
 grid. Reminders are the personal layer: keyed on the account, refused to
-API keys, deleted with the account.
+API keys, deleted with the account. `GET /camps/reminder-counts` is the one
+thing an admin sees of them: how many each camp has, never whose.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth import get_current_user, is_api_key_request
+from auth import get_current_user, is_api_key_request, require_permission
 from database import get_db
 from models import CampDetails, CampReminder, ResourceService, User
 from resources import camps
@@ -58,7 +59,20 @@ class ReminderOut(BaseModel):
     created_at: datetime
 
 
+class CampReminderCount(BaseModel):
+    resource_service_id: str
+    name: str
+    reminders: int
+
+
+class ReminderCountsOut(BaseModel):
+    reminders: int
+    people: int
+    camps: list[CampReminderCount]
+
+
 def _is_camp():
+    """A camp, as a query filter; `resources.camps.is_camp` is the same rule for a loaded row."""
     return or_(ResourceService.taxonomy_codes.contains([camps.CAMP_CODE]), CampDetails.resource_service_id.is_not(None))
 
 
@@ -160,3 +174,27 @@ async def remove_reminder(service_id: str, user: User = Depends(reminder_owner),
     )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/reminder-counts", response_model=ReminderCountsOut)
+async def reminder_counts(
+    _: User = Depends(require_permission("analytics.view")), db: AsyncSession = Depends(get_db)
+) -> ReminderCountsOut:
+    """How many reminders each camp has, most first, for the visit report:
+    which camps families are waiting on. Counts only. Whose reminders they are
+    stays with the account (`/privacy`: "Only you can see your reminders"), so
+    nothing here names or numbers a person."""
+    rows = (
+        await db.execute(
+            select(ResourceService.id, ResourceService.name, func.count())
+            .join(CampReminder, CampReminder.resource_service_id == ResourceService.id)
+            .group_by(ResourceService.id, ResourceService.name)
+            .order_by(func.count().desc(), func.lower(ResourceService.name), ResourceService.id)
+        )
+    ).all()
+    people = await db.scalar(select(func.count(func.distinct(CampReminder.user_id))))
+    return ReminderCountsOut(
+        reminders=sum(count for _, _, count in rows),
+        people=people or 0,
+        camps=[CampReminderCount(resource_service_id=id_, name=name, reminders=count) for id_, name, count in rows],
+    )

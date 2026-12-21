@@ -345,6 +345,13 @@ def camp_fields(details: CampDetails | None) -> dict:
     }
 
 
+def is_camp(row: ResourceService, details: CampDetails | None) -> bool:
+    """Whether a listing is a summer camp: the camp list covers it, or
+    another source typed it as one. The same rule as the camps page's query
+    (`routers/camps._is_camp`); change them together."""
+    return details is not None or CAMP_CODE in (row.taxonomy_codes or [])
+
+
 def camp_detail(details: CampDetails | None) -> CampDetailOut | None:
     """The `camp` block of `GET /resources/{id}`."""
     if details is None:

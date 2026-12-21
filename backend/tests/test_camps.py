@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 
 import database
 from main import app
-from models import CampDetails, CampReminder, OutboundEmail, ResourceService
+from models import CampDetails, CampReminder, OutboundEmail, ResourceService, User
 from resources import camps
 from scheduler.jobs import resources_camps
 from tests.test_account import _register
@@ -247,18 +247,31 @@ async def test_a_listing_page_carries_its_camp_details():
     await _load([record])
     listing_id = (await _details(record["key"])).resource_service_id
     async with _client() as client:
-        camp = (await client.get(f"/resources/{listing_id}")).json()["camp"]
+        ours = (await client.get(f"/resources/{listing_id}")).json()
+        camp = ours["camp"]
         assert camp["subjects"] == ["theatre", "dance"] and camp["checked_on"] == "2026-12-18"
-        plain = await _seed_plain()
-        assert (await client.get(f"/resources/{plain}")).json()["camp"] is None
+        assert ours["is_camp"] is True
+        plain = (await client.get(f"/resources/{await _seed_plain()}")).json()
+        assert plain["camp"] is None and plain["is_camp"] is False
 
 
-async def _seed_plain() -> str:
+async def test_another_sources_camp_is_a_camp_without_details():
+    """A listing NJ 211 typed as a camp that the camp list doesn't cover: on
+    the camps page, so its page says it's a camp too, with no details."""
+    theirs = await _seed_plain(taxonomy_codes=[camps.CAMP_CODE], name="0000 Test Day Camp")
+    async with _client() as client:
+        listing = (await client.get(f"/resources/{theirs}")).json()
+    assert listing["is_camp"] is True and listing["camp"] is None
+
+
+async def _seed_plain(**overrides) -> str:
     async with database.SessionLocal() as db:
-        row = ResourceService(
-            source="test", source_record_id=f"t-{uuid.uuid4()}", name="Test Pantry", taxonomy_codes=["BD-1800.2000"],
-            categories=["food"], missing_core=[], required_documents=[], languages=[],
-        )
+        fields = {
+            "source": "test", "source_record_id": f"t-{uuid.uuid4()}", "name": "Test Pantry",
+            "taxonomy_codes": ["BD-1800.2000"], "categories": ["food"], "missing_core": [],
+            "required_documents": [], "languages": [],
+        }
+        row = ResourceService(**{**fields, **overrides})
         db.add(row)
         await db.commit()
         return row.id
@@ -283,6 +296,41 @@ async def test_reminders_need_an_account_and_belong_to_it():
         assert (await client.put(f"/camps/reminders/{await _seed_plain()}", headers=mine)).status_code == 404
         assert (await client.delete(f"/camps/reminders/{listing_id}", headers=mine)).status_code == 204
         assert (await client.get("/camps/reminders", headers=mine)).json() == []
+
+
+async def test_an_admin_sees_how_many_reminders_each_camp_has_and_never_whose():
+    busy, quiet = _record(), _record()
+    await _load([busy, quiet])
+    busy_id = (await _details(busy["key"])).resource_service_id
+    quiet_id = (await _details(quiet["key"])).resource_service_id
+    async with _client() as client:
+        _, _, first = await _register(client)
+        _, _, second = await _register(client)
+        assert (await client.get("/camps/reminder-counts")).status_code == 401
+        assert (await client.get("/camps/reminder-counts", headers=first)).status_code == 403
+        me = (await client.get("/auth/me", headers=first)).json()
+        async with database.SessionLocal() as db:
+            await db.execute(update(User).where(User.id == me["id"]).values(is_admin=True))
+            await db.commit()
+        before = (await client.get("/camps/reminder-counts", headers=first)).json()
+        for headers, listing_id in ((first, busy_id), (second, busy_id), (second, quiet_id)):
+            assert (await client.put(f"/camps/reminders/{listing_id}", headers=headers)).status_code == 204
+        res = await client.get("/camps/reminder-counts", headers=first)
+        assert res.status_code == 200, res.text
+        counts = res.json()
+
+    by_camp = {c["resource_service_id"]: c for c in counts["camps"]}
+    assert by_camp[busy_id]["reminders"] == 2 and by_camp[quiet_id]["reminders"] == 1
+    assert by_camp[busy_id]["name"] == busy["program_name"]
+    order = [c["resource_service_id"] for c in counts["camps"]]
+    assert order.index(busy_id) < order.index(quiet_id)  # most asked-for first
+    # Three reminders from two accounts: people are counted once each.
+    assert counts["reminders"] - before["reminders"] == 3 and counts["people"] - before["people"] == 2
+    assert len(counts["camps"]) - len(before["camps"]) == 2
+    # Counts and the camp, nothing of the people behind them.
+    assert set(counts) == {"reminders", "people", "camps"}
+    assert all(set(c) == {"resource_service_id", "name", "reminders"} for c in counts["camps"])
+    assert me["email"] not in res.text
 
 
 async def test_deleting_the_account_deletes_its_camp_reminders():

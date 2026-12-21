@@ -78,6 +78,8 @@ export type ResourceDetail = ResourceSummary & {
   indexable?: boolean;
   /** A summer camp's season, ages, dates, price and registration (lib/camps.ts). */
   camp?: CampDetail | null;
+  /** A summer camp, with `camp` details or without (another source's camp has none). */
+  is_camp?: boolean;
 };
 
 export type ResourceCategoryCount = { key: string; label: string; count: number };

@@ -29,7 +29,7 @@ import database
 from database import get_db
 from models import CampDetails, ResourceService
 from resources import childcarenj, nj211, portal, search_terms
-from resources.camps import CampDetailOut, camp_detail
+from resources.camps import CampDetailOut, camp_detail, is_camp
 from resources.categories import CATEGORIES, categories_for_code
 from resources.eligibility import criteria_for
 from services.response_cache import SingleFlightTTLCache
@@ -228,6 +228,9 @@ class ResourceDetailOut(ResourceSummaryOut):
     indexable: bool = True
     # Summer camp details (resources/camps.py), for a listing the camp list covers.
     camp: CampDetailOut | None = None
+    # A summer camp, with details or not (another source's listing typed as
+    # one has none): which group the listing page counts its visit in.
+    is_camp: bool = False
 
 
 def _escape_like(text: str) -> str:
@@ -495,6 +498,7 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> 
     if row is None or row.status != "active":
         raise HTTPException(status_code=404, detail="Resource not found")
     criteria = await criteria_for(db, [row])
+    camp_details = await db.get(CampDetails, row.id)
     return ResourceDetailOut(
         **_summary(row, criteria.get(row.id)),
         email=row.email,
@@ -525,5 +529,6 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> 
         source_url=_source_url(row),
         updated_at=row.updated_at,
         indexable=not childcarenj.is_home_listing(row.source, list(row.taxonomy_codes or [])),
-        camp=camp_detail(await db.get(CampDetails, row.id)),
+        camp=camp_detail(camp_details),
+        is_camp=is_camp(row, camp_details),
     )

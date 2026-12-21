@@ -154,6 +154,21 @@ async def test_localz_pages_counted_without_the_listing():
 
 
 @pytest.mark.anyio
+async def test_camp_listings_are_counted_apart_from_other_listings():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        headers = await _admin_headers(client)
+        before = (await client.get("/page-views", headers=headers)).json()["totals_by_path"]
+        for path in ("/localz/r/:camp", "/localz/r/:camp", "/localz/r/:id"):
+            await client.post("/page-views", json={"path": path, "source": "direct"})
+        after = (await client.get("/page-views", headers=headers)).json()["totals_by_path"]
+
+    # A kind of listing, on its own row: it doesn't fall into the other listings' row.
+    assert after["/localz/r/:camp"] - before.get("/localz/r/:camp", 0) == 2
+    assert after["/localz/r/:id"] - before.get("/localz/r/:id", 0) == 1
+
+
+@pytest.mark.anyio
 async def test_junk_source_is_normalized():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Prints the prod visit report from page_visits (GET /page-views).
+"""Prints the prod visit report from page_visits (GET /page-views), and what
+is counted about summer camps (GET /camps/reminder-counts).
 
     python3 .claude/skills/visits/report.py [days]     # default 10
 
@@ -19,13 +20,22 @@ ROOT = Path(__file__).resolve().parents[3]
 TZ = ZoneInfo("America/New_York")
 days = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 
-out = subprocess.run(
-    ["bash", str(ROOT / "scripts/schoolz-api.sh"), "prod", "GET", f"/page-views?days={days}"],
-    capture_output=True, text=True,
-)
-body, _, status = out.stdout.rpartition("\nHTTP ")
-if out.returncode != 0 or status.strip() != "200":
-    sys.exit(f"API call failed (HTTP {status.strip() or '?'}): {(body or out.stderr).strip()[:300]}\n"
+
+
+def api_get(path: str) -> tuple[str, str]:
+    """The body and HTTP status of a prod GET ("?" when the call itself failed)."""
+    out = subprocess.run(
+        ["bash", str(ROOT / "scripts/schoolz-api.sh"), "prod", "GET", path], capture_output=True, text=True
+    )
+    body, _, status = out.stdout.rpartition("\nHTTP ")
+    if out.returncode != 0:
+        return body or out.stderr, "?"
+    return body, status.strip()
+
+
+body, status = api_get(f"/page-views?days={days}")
+if status != "200":
+    sys.exit(f"API call failed (HTTP {status}): {body.strip()[:300]}\n"
              "403 means the saved key lacks analytics.view - run: bash scripts/schoolz-api.sh login prod")
 rows = json.loads(body)["rows"]
 
@@ -101,3 +111,35 @@ for day, name in ((yesterday, "Yesterday"), (today, "Today so far")):
     print(f"  {'(all budget pages)':<45}{budgets:>4}")
     print(f"  {'(all school pages)':<45}{schools:>4}")
     print(f"  {'(crawler loads, not in the counts above)':<45}{crawlers(day, by_day[day]):>4}\n")
+
+# Summer camps: visits to the camps page, visits that opened a camp's own
+# page, and reminders. Camp listings share one row (the name the browser sends,
+# frontend/src/lib/visits.ts), apart from the other Localz listings only from
+# the day that split shipped: before it a camp counted as /localz/r/:id.
+CAMPS_PAGE, CAMP_LISTINGS = "/localz/camps", "/localz/r/:camp"
+split_since = min((r["day"] for r in rows if r["path"] == CAMP_LISTINGS), default=None)
+
+
+def camp_visits(day: str) -> tuple[int, int]:
+    return tuple(outside(by_path[day].get(p, collections.Counter())) for p in (CAMPS_PAGE, CAMP_LISTINGS))
+
+
+print(f"## Summer camps (outside visits, last {days} days)")
+print(f"{'day':<16}{'camps page':>11}{'opened a camp':>15}")
+camp_days = {day: camp_visits(day) for day in sorted(by_path)}
+for day, (page, opened) in camp_days.items():
+    if page or opened:
+        print(f"{datetime.strptime(day, '%Y-%m-%d').strftime('%a %b %-d'):<16}{page:>11}{opened:>15}")
+print(f"{'total':<16}{sum(p for p, _ in camp_days.values()):>11}{sum(o for _, o in camp_days.values()):>15}")
+print("(opened a camp: visits that opened at least one camp's own page, counted once per visit; "
+      + (f"counted from {split_since})" if split_since else "none counted yet in this window)"))
+body, status = api_get("/camps/reminder-counts")
+if status != "200":
+    print(f"Reminders: couldn't be read (HTTP {status}; 404 means the deploy that adds them hasn't happened)")
+else:
+    counts = json.loads(body)
+    print(f"Reminders set now: {counts['reminders']}, by {counts['people']} accounts, on {len(counts['camps'])} camps")
+    for camp in counts["camps"][:15]:
+        print(f"  {camp['reminders']:>4}  {camp['name']}")
+    if len(counts["camps"]) > 15:
+        print(f"  ... and {len(counts['camps']) - 15} more camps")

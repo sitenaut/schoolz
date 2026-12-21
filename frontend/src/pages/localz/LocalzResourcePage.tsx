@@ -7,6 +7,7 @@ import { LOCALE } from "../../lib/i18n";
 import { type ResourceDetail, categoryByKey, confirmedLabel, fetchResource, isFree, mapsHref, telHref } from "../../lib/localz";
 import { describe, fitFor, useLocalzFit } from "../../lib/localzFit";
 import { usePrerenderReady } from "../../lib/prerenderReady";
+import { countVisit, listingVisitPath } from "../../lib/visits";
 import { FitNote } from "./FitNote";
 import { ClosureNote } from "./ClosureNote";
 import { ProgramNotes, deliveryLabel } from "./ProgramNotes";
@@ -45,9 +46,18 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
 
   useEffect(() => {
     if (!resourceId) return;
+    // The visit is counted here, not on the route change like other pages:
+    // camp listings are counted apart from the rest, and only the loaded
+    // listing says which it is. One that fails to load still counts.
     fetchResource(resourceId)
-      .then(setR)
-      .catch(() => setError(true));
+      .then((listing) => {
+        setR(listing);
+        countVisit(listingVisitPath(listing));
+      })
+      .catch(() => {
+        setError(true);
+        countVisit(listingVisitPath(null));
+      });
   }, [resourceId]);
   usePrerenderReady(r !== undefined || error);
 

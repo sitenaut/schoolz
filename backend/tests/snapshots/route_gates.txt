@@ -98,6 +98,7 @@ POST   /bucket3/import  login
 GET    /budgets  public
 GET    /budgets/{slug}  public
 GET    /calendar  optional
+GET    /camps/reminder-counts  perm:analytics.view
 GET    /camps/reminders  login
 DELETE /camps/reminders/{service_id}  login
 PUT    /camps/reminders/{service_id}  login
