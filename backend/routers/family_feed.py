@@ -314,6 +314,8 @@ async def _child_items(
                         "done_source": t["done_source"],
                         "classroom_status": t["classroom_status"],
                         "points_possible": t["points_possible"],
+                        "instructions": t["instructions"],
+                        "materials": t["materials"],
                         "grade": t["grade"],
                         "teacher_name": t["teacher_name"],
                     },

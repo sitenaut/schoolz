@@ -669,6 +669,13 @@ async def test_course_preference_put_changes_only_the_fields_it_sends():
         assert (await client.get("/course-preferences", headers=_auth(parent))).json() == []
 
 
+async def _instructions(sid: str) -> str | None:
+    async with database.SessionLocal() as db:
+        return (
+            await db.execute(select(ChildWorkItem.instructions).where(ChildWorkItem.student_id == sid, ChildWorkItem.external_uid == "si:900030"))
+        ).scalar_one()
+
+
 @pytest.mark.anyio
 async def test_detail_page_capture_attaches_points_possible_to_the_matching_item(monkeypatch):
     _freeze(monkeypatch, 2026, 9, 14, 9, 0)
@@ -695,6 +702,20 @@ async def test_detail_page_capture_attaches_points_possible_to_the_matching_item
         todo = (await client.get(f"/students/{sid}/bucket3/todo", headers=_auth(guardian))).json()
         [lab] = todo["due"]
         assert lab["points_possible"] == 25.0
+
+        # That page stops before the instructions, so it says nothing of them.
+        assert await _instructions(sid) is None
+
+        block = "(data-is-edit-mode: false) (data-filter: 0)\n(data-mode: 7) (data-material-parent-id: ab1c2d)\n"
+        whole = detail_text + "Add class comment\nBring it back signed.\n" + block
+        await _import(client, guardian, sid, [_env("classroom", detail_url, whole, "2026-09-14T15:00:00Z")])
+        # An older copy sent later doesn't put back what it said then.
+        older = detail_text + "Add class comment\nSign it.\n" + block
+        await _import(client, guardian, sid, [_env("classroom", detail_url, older, "2026-09-14T14:00:00Z")])
+        assert await _instructions(sid) == "Bring it back signed."
+        # Nor does re-reading every stored page, which replays them in turn.
+        assert (await client.post(f"/students/{sid}/bucket3/reprocess", headers=_auth(guardian))).status_code == 200
+        assert await _instructions(sid) == "Bring it back signed."
 
         # A details page crawled for an item that doesn't exist yet (or
         # belongs to a different student's export) simply has nothing to

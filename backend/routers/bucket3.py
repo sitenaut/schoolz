@@ -600,15 +600,21 @@ async def _apply_capture(
             # "Assignment:"/"Material:" aria-label or classwork-button
             # shape appears anywhere on a details page).
             parsed = ex.extract_classroom_detail_points(reduced_text)
-            if parsed and parsed[1] is not None:
-                item_id, points_possible = parsed
+            values = {"points_possible": parsed[1]} if parsed and parsed[1] is not None else {}
+            # An older copy of the page never puts back instructions the
+            # teacher has since changed.
+            content = None if superseded else ex.extract_classroom_detail_content(reduced_text)
+            if content:
+                values |= {"instructions": content.instructions, "materials": content.materials}
+            if parsed and values:
+                item_id = parsed[0]
                 result = await db.execute(
                     update(ChildWorkItem)
                     .where(
                         ChildWorkItem.student_id == student.id,
                         ChildWorkItem.external_uid == f"si:{item_id}",
                     )
-                    .values(points_possible=points_possible, last_seen_at=func.greatest(ChildWorkItem.last_seen_at, captured_at))
+                    .values(**values, last_seen_at=func.greatest(ChildWorkItem.last_seen_at, captured_at))
                 )
                 # A details page crawled before its own classwork/stream
                 # capture has landed has nothing to attach to yet - the
@@ -1686,6 +1692,8 @@ async def _todo_items(db: AsyncSession, student: Student) -> tuple[list[dict], C
                     else None
                 ),
                 "points_possible": w.points_possible,
+                "instructions": w.instructions,
+                "materials": w.materials or [],
                 "teacher_name": teacher,
                 "teacher_emails": kids_view.match_teacher_emails(teacher, staff),
                 "link": w.link,

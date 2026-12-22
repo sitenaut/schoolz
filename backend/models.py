@@ -2767,6 +2767,10 @@ class ChildWorkItem(Base):
     # this table is otherwise built from never carry it at all. See
     # services/bucket3_extract.py:extract_classroom_detail_points.
     points_possible: Mapped[float | None] = mapped_column(nullable=True)
+    # From the same page (extract_classroom_detail_content): what the teacher
+    # wrote to do, and the names of what is attached. Null until one is read.
+    instructions: Mapped[str | None] = mapped_column(String, nullable=True)
+    materials: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
 
