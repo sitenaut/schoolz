@@ -499,6 +499,61 @@ def extract_classroom_detail_points(text: str) -> tuple[str, float | None] | Non
     return item_id, None
 
 
+# What a details page says to do. After the header (posted day, points, due) a
+# published assignment has its class-comment line, a material does not; the
+# text runs from there to the block that holds the attachments. Read off 175
+# real details pages of one account, 2026-12.
+_DETAIL_END_RE = re.compile(r"^\(data-is-edit-mode: \w+\) \(data-filter: 0\)", re.M)
+_DETAIL_MATERIALS_END_RE = re.compile(r"^\(data-mode: \d+\) \(data-material-parent-id", re.M)
+_DETAIL_COMMENTS_RE = re.compile(r"^(?:Add class comment|\d+ class comments?)$")
+_DETAIL_HEADER_RE = re.compile(r"^(?:\(Edited .+\)|Due .+|\||\d+(?:\.\d+)? points?(?: out of .+)?)$")
+_DETAIL_MARKER_RE = re.compile(r"^(?:\((?:data-|role=)|\[aria-label\])")
+_DETAIL_MATERIAL_RE = re.compile(r"^\[aria-label\] Attachment: (.+?)(?: \(title: (.*?)\))?(?: \((?:href: |data-).*)?$", re.M)
+_INSTRUCTIONS_CHARS = 5000
+_MATERIALS = 20
+
+
+@dataclass
+class DetailContent:
+    item_id: str
+    instructions: str | None
+    materials: list[str]  # "Google Docs: Project rubric": names, never links
+
+
+def extract_classroom_detail_content(text: str) -> DetailContent | None:
+    """The instructions and the names of what is attached, from one
+    assignment's (or material's) own details page. None when the page isn't
+    one or had not finished loading, so a half-read page never clears what an
+    earlier one gave; no instructions on a whole page is an answer."""
+    id_m = _STREAM_ITEM_ID_RE.search(text)
+    bullet_at = text.find("\n•\n")
+    if not id_m or bullet_at == -1:
+        return None
+    rest = text[bullet_at + 3 :]
+    end = _DETAIL_END_RE.search(rest)
+    if not end:
+        return None
+
+    # The first line is the day it was posted.
+    lines = [line.strip() for line in rest[: end.start()].split("\n")][1:]
+    lines = [line for line in lines if line and not _DETAIL_MARKER_RE.match(line)]
+    comments_at = next((i for i, line in enumerate(lines) if _DETAIL_COMMENTS_RE.match(line)), None)
+    if comments_at is not None:
+        lines = lines[comments_at + 1 :]
+    else:
+        while lines and _DETAIL_HEADER_RE.match(lines[0]):
+            lines.pop(0)
+
+    materials: list[str] = []
+    materials_end = _DETAIL_MATERIALS_END_RE.search(rest, end.end())
+    if materials_end:
+        for label, title in _DETAIL_MATERIAL_RE.findall(rest[end.end() : materials_end.start()]):
+            name = (f"Link: {title}" if title and not title.startswith("http") else "Link") if label.startswith("Link to ") else label
+            if name not in materials:
+                materials.append(name[:200])
+    return DetailContent(id_m.group(1), "\n".join(lines)[:_INSTRUCTIONS_CHARS] or None, materials[:_MATERIALS])
+
+
 def extract_classroom_announcements(source_url: str, text: str, course_map: CourseMap) -> list[WorkItem]:
     """Teacher announcements from a class's Stream (or the feed section of its
     Classwork page). These never carry an "Announcement:" aria-label, so the
@@ -786,13 +841,12 @@ def extract_genesis_course_grades(text: str) -> GenesisCourseGradeSheet | None:
                 updated = True
             elif l in _GRADE_STATUS_WORDS:
                 status = l
-            elif _GRADE_SCORE_RE.match(l):
-                m = _GRADE_SCORE_RE.match(l)
+            elif m := _GRADE_SCORE_RE.match(l):
                 score_earned, score_possible = float(m.group(1)), float(m.group(2))
-            elif _GRADE_PERCENT_RE.match(l) and score_earned is not None:
-                percent = float(_GRADE_PERCENT_RE.match(l).group(1))
-            elif _GRADE_PTS_ONLY_RE.match(l):
-                score_possible = float(_GRADE_PTS_ONLY_RE.match(l).group(1))
+            elif (m := _GRADE_PERCENT_RE.match(l)) and score_earned is not None:
+                percent = float(m.group(1))
+            elif m := _GRADE_PTS_ONLY_RE.match(l):
+                score_possible = float(m.group(1))
 
         entries.append(
             GenesisGradeEntry(

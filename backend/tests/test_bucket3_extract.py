@@ -453,5 +453,46 @@ def test_extract_classroom_detail_points_no_points_line_is_not_zero():
     assert ex.extract_classroom_detail_points(_DETAIL_NO_POINTS_LINE) == ("111222333", None)
 
 
+# The page's shape as captured in 2026-12, with invented text: the class-comment
+# line, what the teacher wrote, then the block of attachments.
+_DETAIL_BLOCK = (
+    "(data-is-edit-mode: false) (data-filter: 0) (data-addon-attachment-version-filter: 1) (data-material-parent-id: ab1c2d)\n"
+    "(data-attachment-id: 900001)\n"
+    "[aria-label] Attachment: Google Docs: Bridge rubric (title: Bridge rubric) (href: https://docs.google.com/document/d/x/edit) (data-focus-id: a-1)\n"
+    "Bridge rubric\nGoogle Docs\n"
+    "(data-attachment-id: 900002)\n"
+    "[aria-label] Attachment: Link to https://example.org/bridges (title: Bridge gallery) (href: https://example.org/bridges) (data-focus-id: a-2)\n"
+    "Bridge gallery\nhttps://example.org/bridges\n"
+    "(data-mode: 7) (data-material-parent-id: ab1c2d)\n"
+    "(data-type: 2) (data-visibility: 2)\nNo class comments\nClass comments\nYour work\n"
+    "[aria-label] Attachment: PDF: Handed in by the student (title: Mine) (data-focus-id: a-3)\n"
+)
+_DETAIL_COMMENTS = (
+    "(data-type: 2) (data-visibility: 2) (data-with-icon: true)\n(data-is-touch-wrapper: true)\n(data-idom-class: abc)\nAdd class comment\n"
+)
+_DETAIL_HEAD = "(role=main)\n(data-stream-item-id: 900777)\nassignment\nBridge model\nPat Jones\n•\nDec 1\n(Edited Dec 2)\n20 points\n|\nDue Dec 9, 9:30 AM\n"
+
+
+def test_extract_classroom_detail_content_reads_the_instructions_and_what_is_attached():
+    wrote = "Build a bridge from 40 sticks.\nIt must hold 2 pounds.\n1 point\nDue at the start of class.\n"
+    content = ex.extract_classroom_detail_content(_DETAIL_HEAD + _DETAIL_COMMENTS + wrote + _DETAIL_BLOCK)
+    # Lines that look like the header are the teacher's once past it, and what
+    # the student attached to their own work is not the assignment's.
+    assert content == ex.DetailContent("900777", wrote.strip(), ["Google Docs: Bridge rubric", "Link: Bridge gallery"])
+
+
+def test_extract_classroom_detail_content_of_a_material_has_no_class_comment_line():
+    page = "(data-stream-item-id: 900778)\nPat Jones\n•\nNov 17\n(Edited Nov 19)\nBring your binder.\n" + _DETAIL_BLOCK
+    content = ex.extract_classroom_detail_content(page)
+    assert content and content.instructions == "Bring your binder."
+
+
+def test_extract_classroom_detail_content_tells_none_written_from_not_loaded():
+    content = ex.extract_classroom_detail_content(_DETAIL_HEAD + _DETAIL_COMMENTS + _DETAIL_BLOCK)
+    assert content and content.instructions is None
+    assert ex.extract_classroom_detail_content(_DETAIL_HEAD + _DETAIL_COMMENTS + "Build a br") is None
+    assert ex.extract_classroom_detail_content("(role=main)\nnothing here\n") is None
+
+
 def test_extract_classroom_detail_points_returns_none_off_a_non_detail_page():
     assert ex.extract_classroom_detail_points(_DETAIL_NOT_A_DETAIL_PAGE) is None

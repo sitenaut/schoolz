@@ -228,6 +228,8 @@ async def test_feed_carries_the_family_and_nothing_that_must_stay():
                         external_uid=f"cw-{uuid.uuid4().hex[:8]}",
                         course_name="Science 7",
                         title="Lab report",
+                        instructions="Write up the volcano lab.",
+                        materials=["PDF: Lab sheet"],
                         item_type="assignment",
                         due_date=_weekday_after(today, 4).isoformat(),
                         link="https://classroom.google.com/c/abc/a/def/details",
@@ -271,6 +273,7 @@ async def test_feed_carries_the_family_and_nothing_that_must_stay():
 
         [work] = [i for i in feed["items"] if i["kind"] == "assignment"]
         assert work["child_id"] == older and work["status"] == "due" and work["data"]["course_name"] == "Science 7"
+        assert work["data"]["instructions"] == "Write up the volcano lab." and work["data"]["materials"] == ["PDF: Lab sheet"]
         assert "marked_by" not in work["data"] and "teacher_emails" not in work["data"]
 
         # The same data reads the same: uids and hashes are stable, and an

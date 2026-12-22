@@ -14,10 +14,11 @@ import logging
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import and_, case, delete, func, or_, select, tuple_, union, update
+from sqlalchemy import CursorResult, and_, case, delete, func, or_, select, tuple_, union, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,6 +68,7 @@ from schemas import (
     ChildScheduleBlockOut,
     ChildScheduleOut,
     ChildWorkItemOut,
+    ScheduleDayOut,
     UnroutedAccountOut,
 )
 from services import bucket3_extract as ex
@@ -600,22 +602,28 @@ async def _apply_capture(
             # "Assignment:"/"Material:" aria-label or classwork-button
             # shape appears anywhere on a details page).
             parsed = ex.extract_classroom_detail_points(reduced_text)
-            if parsed and parsed[1] is not None:
-                item_id, points_possible = parsed
+            values = {"points_possible": parsed[1]} if parsed and parsed[1] is not None else {}
+            # An older copy of the page never puts back instructions the
+            # teacher has since changed.
+            content = None if superseded else ex.extract_classroom_detail_content(reduced_text)
+            if content:
+                values |= {"instructions": content.instructions, "materials": content.materials}
+            if parsed and values:
+                item_id = parsed[0]
                 result = await db.execute(
                     update(ChildWorkItem)
                     .where(
                         ChildWorkItem.student_id == student.id,
                         ChildWorkItem.external_uid == f"si:{item_id}",
                     )
-                    .values(points_possible=points_possible, last_seen_at=func.greatest(ChildWorkItem.last_seen_at, captured_at))
+                    .values(**values, last_seen_at=func.greatest(ChildWorkItem.last_seen_at, captured_at))
                 )
                 # A details page crawled before its own classwork/stream
                 # capture has landed has nothing to attach to yet - the
                 # UPDATE above simply matches zero rows. Self-heals the
                 # next time either capture is reprocessed, so this is
                 # silently accepted rather than logged as a mismatch.
-                counters.work_items += result.rowcount or 0
+                counters.work_items += cast(CursorResult, result).rowcount or 0
             return
 
         items = ex.extract_classroom_work_items(source_url, reduced_text, course_map)
@@ -746,7 +754,7 @@ async def _upsert_grade_entry(
         last_seen_at=captured_at,
     )
     newer = ins.excluded.last_seen_at >= ChildGradeEntry.last_seen_at
-    set_ = {
+    set_: dict[str, Any] = {
         col: case((newer, getattr(ins.excluded, col)), else_=getattr(ChildGradeEntry, col))
         for col in _GRADE_ENTRY_LATEST_COLUMNS
     }
@@ -1315,7 +1323,7 @@ async def get_bucket3_schedule(
         cycle_label=latest_cycle.cycle_label if latest_cycle else None,
         daily=[ChildScheduleBlockOut.model_validate(b) for b in daily_today],
         list_view=[ChildScheduleBlockOut.model_validate(b) for b in list_blocks],
-        days=days,
+        days=[ScheduleDayOut.model_validate(d) for d in days],
     )
 
 
@@ -1378,7 +1386,7 @@ async def _marking_period_discrepancies(db: AsyncSession, student: Student, gene
     district_end_dates = [
         item.start_date.date().isoformat()
         for item in result.scalars().all()
-        if not item.applies_to_school_types or school.school_type in item.applies_to_school_types
+        if item.start_date and (not item.applies_to_school_types or school.school_type in item.applies_to_school_types)
     ]
     mismatches = kids_view.marking_period_mismatches({mp.label: mp.end_date for mp in genesis_mps}, district_end_dates)
     return [
@@ -1506,7 +1514,7 @@ async def get_bucket3_student(
         last_name=student.last_name,
         student_id=student.student_id,
         school_name=student.school_name,
-        viewer_role=await _viewer_role(db, user.id, student),
+        viewer_role=cast(str, await _viewer_role(db, user.id, student)),  # _get_own_student let them in, so they have one
     )
 
 
@@ -1659,7 +1667,7 @@ async def _todo_items(db: AsyncSession, student: Student) -> tuple[list[dict], C
             has_exception=exception is not None,
         ):
             continue
-        teacher = w.teacher_name or course_teacher.get(w.course_external_id)
+        teacher = w.teacher_name or course_teacher.get(w.course_external_id or "")
         cached = suggestions.get((key[0], key[1], norm))
         items.append(
             {
@@ -1686,6 +1694,8 @@ async def _todo_items(db: AsyncSession, student: Student) -> tuple[list[dict], C
                     else None
                 ),
                 "points_possible": w.points_possible,
+                "instructions": w.instructions,
+                "materials": w.materials or [],
                 "teacher_name": teacher,
                 "teacher_emails": kids_view.match_teacher_emails(teacher, staff),
                 "link": w.link,
@@ -1733,7 +1743,7 @@ async def get_right_now(student_id: str, user: User = Depends(get_current_user),
         )
     ).scalars().all()
     school = await db.get(School, student.school_id) if student.school_id else None
-    result = kids_view.right_now(blocks, school.bell_periods if school else None, _local_now())
+    result = kids_view.right_now(list(blocks), school.bell_periods if school else None, _local_now())
 
     staff = await _staff_directory(db, student)
     for block in result["blocks"]:  # current/next are the same dicts
@@ -1760,11 +1770,13 @@ async def get_todo(student_id: str, user: User = Depends(get_current_user), db: 
     buckets["due"].sort(key=lambda i: (i["due_date"] or "", i["title"]))
     buckets["done"].sort(key=lambda i: i["due_date"] or "", reverse=True)
     buckets["no_due_date"].sort(key=lambda i: i["title"])
-    return TodoOut(
-        current_marking_period=ChildMarkingPeriodOut.model_validate(current_mp) if current_mp else None,
-        progress=kids_view.progress(items),
-        next_action=kids_view.pick_next_action(items),
-        **buckets,
+    return TodoOut.model_validate(
+        {
+            "current_marking_period": ChildMarkingPeriodOut.model_validate(current_mp) if current_mp else None,
+            "progress": kids_view.progress(items),
+            "next_action": kids_view.pick_next_action(items),
+            **buckets,
+        }
     )
 
 
@@ -1781,7 +1793,7 @@ async def get_course_progress(
         grade_query = grade_query.where(ChildCourseGrade.marking_period == current_mp.label)
     entries = (await db.execute(entry_query)).scalars().all()
     course_grades = (await db.execute(grade_query)).scalars().all()
-    return kids_view.course_progress(items, entries, course_grades, today)
+    return kids_view.course_progress(items, list(entries), list(course_grades), today)
 
 
 @router.get("/students/{student_id}/bucket3/announcements", response_model=list[AnnouncementOut])
@@ -1844,7 +1856,7 @@ async def get_teacher_emails(
         ).all()
     }
     staff = await _staff_directory(db, student)
-    return {name: kids_view.match_teacher_emails(name, staff) for name in sorted(names)}
+    return {name: kids_view.match_teacher_emails(name, staff) for name in sorted(n for n in names if n is not None)}
 
 
 @router.post("/students/{student_id}/bucket3/workitems/{work_item_id}/complete", response_model=CompleteOut)
