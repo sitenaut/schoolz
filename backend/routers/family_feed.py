@@ -206,7 +206,7 @@ async def _school_days_and_items(
     ).scalars().all()
     # Of the items that began before the window, only closures and the like,
     # which still decide the days they run into (as on Today).
-    dated = [i for i in rows if _applies(i, school) and (local_date(i.start_date) >= start or _is_status_item(i))]
+    dated = [i for i in rows if i.start_date and _applies(i, school) and (local_date(i.start_date) >= start or _is_status_item(i))]
     by_day: dict[date, list[SchoolContentItem]] = {}
     for i in dated:
         for d in _item_date_range(i):
@@ -219,6 +219,7 @@ async def _school_days_and_items(
             on_day = by_day.get(d, [])
             day_status, label = classify_day([i.title for i in on_day if not other_grades_only(i.title, school.school_type)])
             rot = next((i for i in on_day if _is_rotation_item(i)), None)
+            rotation = rotation_day.parse(rot.title) if rot else None
             title = f"No school: {label}" if day_status == "closed" and label else _DAY_TITLES[day_status]
             days.append(
                 _item(
@@ -231,7 +232,7 @@ async def _school_days_and_items(
                     status=day_status,
                     data={
                         "label": label,
-                        "rotation_day": i18n_strings.rotation_label(rotation_day.parse(rot.title).key, "en") if rot else None,
+                        "rotation_day": i18n_strings.rotation_label(rotation.key, "en") if rotation else None,
                         "blocks": blocks_from_description(rot.description) if rot else None,
                     },
                 )
@@ -246,7 +247,7 @@ async def _school_days_and_items(
             and _applies_to_grad_years(i, grad_years)
         )
 
-    content = [("event", i) for i in dated if local_date(i.start_date) >= start and not _is_rotation_item(i) and wanted(i)]
+    content = [("event", i) for i in dated if i.start_date and local_date(i.start_date) >= start and not _is_rotation_item(i) and wanted(i)]
     # Undated newsletter items (reminders, programs, volunteer asks) count from
     # when they were read: the window's start, a week back by default.
     news = (
@@ -373,7 +374,7 @@ async def _child_items(
                         "score_possible": e.score_possible,
                         "percent": e.percent,
                         "first_seen_at": e.first_seen_at.isoformat(),
-                        "graded_at": e.graded_at.isoformat(),
+                        "graded_at": e.graded_at.isoformat() if e.graded_at else None,
                     },
                 )
             )
@@ -428,7 +429,7 @@ async def family_feed(
                 needs_login=sync.needs_login,
             )
         )
-        items += await _child_items(db, kid, schools.get(kid.school_id), start, end, today, sync)
+        items += await _child_items(db, kid, schools.get(kid.school_id or ""), start, end, today, sync)
 
     content: dict[str, tuple[str, SchoolContentItem, list[str]]] = {}
     for school in schools.values():
@@ -459,7 +460,7 @@ async def family_feed(
                 name=s.name,
                 short_name=s.short_name,
                 school_type=s.school_type,
-                district_name=districts.get(s.district_id),
+                district_name=districts.get(s.district_id or ""),
                 start_time=s.start_time,
                 end_time=s.end_time,
                 early_dismissal_time=s.early_dismissal_time,

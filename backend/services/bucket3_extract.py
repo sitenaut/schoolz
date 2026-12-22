@@ -841,13 +841,12 @@ def extract_genesis_course_grades(text: str) -> GenesisCourseGradeSheet | None:
                 updated = True
             elif l in _GRADE_STATUS_WORDS:
                 status = l
-            elif _GRADE_SCORE_RE.match(l):
-                m = _GRADE_SCORE_RE.match(l)
+            elif m := _GRADE_SCORE_RE.match(l):
                 score_earned, score_possible = float(m.group(1)), float(m.group(2))
-            elif _GRADE_PERCENT_RE.match(l) and score_earned is not None:
-                percent = float(_GRADE_PERCENT_RE.match(l).group(1))
-            elif _GRADE_PTS_ONLY_RE.match(l):
-                score_possible = float(_GRADE_PTS_ONLY_RE.match(l).group(1))
+            elif (m := _GRADE_PERCENT_RE.match(l)) and score_earned is not None:
+                percent = float(m.group(1))
+            elif m := _GRADE_PTS_ONLY_RE.match(l):
+                score_possible = float(m.group(1))
 
         entries.append(
             GenesisGradeEntry(
