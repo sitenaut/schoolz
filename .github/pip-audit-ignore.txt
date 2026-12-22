@@ -7,3 +7,4 @@
 # until the line is removed or its date moved. For example:
 #
 #   GHSA-xxxx-xxxx-xxxx  2027-01-15  somepackage: no fix released; we never call the affected parser
+GHSA-rr9w-vmjp-9cg9  2027-01-15  pillow: no fix released (13.0.0 is the newest); only ImageMath is affected, and schoolz never uses it
