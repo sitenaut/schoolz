@@ -7,6 +7,8 @@ type PrerenderSignals = {
   webdriver: boolean;
   /** navigator.userAgentData.platform, "" where the browser has none. */
   platform: string;
+  /** The window's inner size, in CSS pixels. */
+  viewport: string;
   now: number;
 };
 
@@ -51,6 +53,18 @@ export function isStaleLinuxChrome(userAgent: string, platform: string, now: num
   return Number(match[1]) <= stable - STALE_MAJORS;
 }
 
+/** On 2026-12-22/23 one crawler opened about 24,500 pages in twelve hours, a
+ * new session for each, and was counted as 12,464 visits in a day that had
+ * about 20. Its Chrome (159) was current, so the rule above missed it, and
+ * nothing in it says "crawler": what gives it away is a desktop Linux Chrome
+ * whose window was always exactly 1919x992, one pixel short of a real
+ * screen's width. */
+const LINUX_CRAWLER_VIEWPORT = "1919x992";
+
+export function isOddWindowLinuxChrome(userAgent: string, platform: string, viewport: string): boolean {
+  return LINUX_DESKTOP_CHROME.test(userAgent) && platform === "Linux" && viewport === LINUX_CRAWLER_VIEWPORT;
+}
+
 export function isPrerenderLoad(signals: PrerenderSignals): boolean {
   return isOwnRender(signals.search) || isCrawlerLoad(signals);
 }
@@ -64,13 +78,14 @@ export function isOwnRender(search: string): boolean {
  * counter labels these "crawler" rather than dropping them, so the visit
  * report can say how many there were instead of leaving them to be guessed
  * at inside "direct". */
-export function isCrawlerLoad({ userAgent, brands, webdriver, platform, now }: PrerenderSignals): boolean {
+export function isCrawlerLoad({ userAgent, brands, webdriver, platform, viewport, now }: PrerenderSignals): boolean {
   return (
     webdriver ||
     /HeadlessChrome/.test(userAgent) ||
     CRAWLER_UA.test(userAgent) ||
     brands.includes("HeadlessChrome") ||
-    isStaleLinuxChrome(userAgent, platform, now)
+    isStaleLinuxChrome(userAgent, platform, now) ||
+    isOddWindowLinuxChrome(userAgent, platform, viewport)
   );
 }
 
@@ -82,6 +97,7 @@ function currentSignals(): PrerenderSignals {
     brands: (nav.userAgentData?.brands ?? []).map((b) => b.brand),
     webdriver: !!nav.webdriver,
     platform: nav.userAgentData?.platform ?? "",
+    viewport: `${window.innerWidth}x${window.innerHeight}`,
     now: Date.now(),
   };
 }

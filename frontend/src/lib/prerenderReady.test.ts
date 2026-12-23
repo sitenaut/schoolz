@@ -9,6 +9,7 @@ const person = {
   brands: [],
   webdriver: false,
   platform: "",
+  viewport: "390x664",
   now: NOV_4_2026,
 };
 
@@ -51,6 +52,21 @@ describe("isStaleLinuxChrome", () => {
     const nov2027 = Date.UTC(2027, 10, 4, 12);
     expect(isStaleLinuxChrome(linuxChrome(160), "Linux", nov2027)).toBe(true);
     expect(isStaleLinuxChrome(linuxChrome(161), "Linux", nov2027)).toBe(false);
+  });
+});
+
+describe("the Dec 22-23 crawler", () => {
+  const crawler = { ...person, userAgent: linuxChrome(159), platform: "Linux", viewport: "1919x992", now: Date.UTC(2026, 11, 23) };
+
+  it("is caught by its window, though its Chrome is current", () => {
+    expect(isStaleLinuxChrome(crawler.userAgent, "Linux", crawler.now)).toBe(false);
+    expect(isCrawlerLoad(crawler)).toBe(true);
+  });
+
+  it("leaves other Linux windows, and the same window elsewhere, alone", () => {
+    expect(isCrawlerLoad({ ...crawler, viewport: "1920x992" })).toBe(false);
+    expect(isCrawlerLoad({ ...crawler, platform: "Android" })).toBe(false);
+    expect(isCrawlerLoad({ ...crawler, platform: "Windows", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36" })).toBe(false);
   });
 });
 

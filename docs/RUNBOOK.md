@@ -140,6 +140,16 @@ If it started with a deploy, roll back first and diagnose second.
 A steady trickle of 5xx. Same path as the fast alert without the urgency: find
 the route, find the exception in Loki (`service_name="schoolz-api"`, level error).
 
+If the errors are 503s with `db_pool_busy` lines, nothing is crashing: something
+is asking for more than the database connections can serve. Count requests by
+`route` and `traffic` for the hour. One route far above the rest is a page
+sending too many requests at once; every route up together is a crawler, and
+Faro's `browser_userAgent` and `browser_viewportWidth` say which (label it in
+`frontend/src/lib/prerenderReady.ts`). `rate_limited` lines mean
+`backend/anonymous_rate_limit.py` is already slowing an address; if there are
+none, the crawler is using many. Their addresses are only in the web app's live
+log (`fly logs -a schoolz-web`), so look while it is still running.
+
 ### schoolz-slo-api-latency-fast
 ### schoolz-slo-api-latency-slow
 More than 5% of visitors' interactive GETs are taking over a second. It reads

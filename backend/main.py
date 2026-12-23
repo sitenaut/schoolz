@@ -22,6 +22,7 @@ setup_logging()
 if os.getenv("ANTHROPIC_API_KEY_INTERACTIVE"):
     os.environ["ANTHROPIC_API_KEY"] = os.environ["ANTHROPIC_API_KEY_INTERACTIVE"]
 
+import anonymous_rate_limit  # noqa: E402
 import database  # noqa: E402
 import import_size_limit  # noqa: E402
 import models  # noqa: F401,E402  (register tables with Base.metadata)
@@ -145,6 +146,8 @@ FastAPIInstrumentor.instrument_app(app, excluded_urls="/health$,/ready$")
 # Added first, so it sits inside CORS (a browser can read the 413) and still
 # answers before routing reads the body (import_size_limit.py says why).
 app.add_middleware(import_size_limit.ImportSizeLimitMiddleware)
+# Inside CORS too, so a browser can read the 429 and preflights aren't counted.
+app.add_middleware(anonymous_rate_limit.AnonymousRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in (os.getenv("PUBLIC_WEB_URL"),) if o] + _DEFAULT_ALLOWED_ORIGINS,
@@ -359,8 +362,8 @@ app.include_router(data_audit_router.public_router)
 
 from mcp_server import build_mcp_server  # noqa: E402
 
-_mcp = build_mcp_server(app)
-app.mount("/mcp", _mcp.streamable_http_app())
+_built_mcp = _mcp = build_mcp_server(app)
+app.mount("/mcp", _built_mcp.streamable_http_app())
 # The chat router (routers/chat.py) reads this at request time rather than
 # importing _mcp directly - chat_router is imported, and its router
 # included, before _mcp exists (routers are wired up before the MCP server
