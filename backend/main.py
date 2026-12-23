@@ -29,6 +29,7 @@ import models  # noqa: F401,E402  (register tables with Base.metadata)
 import observability  # noqa: E402
 import request_context  # noqa: E402
 import scheduler.jobs  # noqa: F401,E402  (populate the job registry in this process too - needed for run-now)
+import school_page_cache  # noqa: E402
 import security_headers  # noqa: E402
 import telemetry  # noqa: E402
 from auth import check_deployed_auth_mode, is_deployed, prewarm_supabase_jwks, seed_admin  # noqa: E402
@@ -143,7 +144,14 @@ app = FastAPI(
 )
 FastAPIInstrumentor.instrument_app(app, excluded_urls="/health$,/ready$")
 
-# Added first, so it sits inside CORS (a browser can read the 413) and still
+# Set by the frontend on every API call a page makes while it is being
+# rendered for a crawler, or loaded by one (frontend/src/api.ts).
+AUTOMATED_HEADER = "X-Schoolz-Automated"
+
+# Innermost: a stored answer still gets this request's own CORS headers, log
+# line and count against the request limit.
+app.add_middleware(school_page_cache.SchoolPageCacheMiddleware, automated_header=AUTOMATED_HEADER)
+# Before the rest, so it sits inside CORS (a browser can read the 413) and still
 # answers before routing reads the body (import_size_limit.py says why).
 app.add_middleware(import_size_limit.ImportSizeLimitMiddleware)
 # Inside CORS too, so a browser can read the 429 and preflights aren't counted.
@@ -186,9 +194,6 @@ def _loggable_path(request: Request) -> str:
     return path
 
 
-# Set by the frontend on every API call a page makes while it is being
-# rendered for a crawler, or loaded by one (frontend/src/api.ts).
-AUTOMATED_HEADER = "X-Schoolz-Automated"
 # The routes scripts/build_grafana_alerts.py:INTERACTIVE leaves out of the
 # latency SLO, slow by design. Keep the two in step.
 _NOT_INTERACTIVE = re.compile(r"^(/prerender|/health|(/chat|/admin|/scraper|/scheduled-jobs).*)$")
