@@ -288,6 +288,8 @@ normal is). The `traffic` label says which kind:
   page, and walks through every school. For a crawler, add a rule to
   `isCrawlerLoad` (`frontend/src/lib/prerenderReady.ts`).
 - `automated`: a crawler already recognised, or something rendering pages in a loop.
+  Not watched while the nightly `prerender.warm` runs and for 30 minutes after: it
+  makes more requests than the limit by itself.
 
 A rush on one school is what `backend/school_page_cache.py` absorbs. One address
 asking too much is refused by `backend/anonymous_rate_limit.py`, which logs
