@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth import get_current_user, is_api_key_request, require_permission
+from auth import get_current_user, is_machine_key, require_permission
 from database import get_db
 from models import CampDetails, CampReminder, ResourceService, User
 from resources import camps
@@ -121,7 +121,7 @@ async def search_camps(body: CampSearchIn, db: AsyncSession = Depends(get_db)) -
 
 
 async def reminder_owner(request: Request, user: User = Depends(get_current_user)) -> User:
-    if is_api_key_request(request):
+    if is_machine_key(request):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "API keys can't reach camp reminders")
     return user
 

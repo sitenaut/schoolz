@@ -74,6 +74,7 @@ from routers import scraper as scraper_router  # noqa: E402
 from routers import seasonal_attractions as seasonal_attractions_router  # noqa: E402
 from routers import seasonal_guides as seasonal_guides_router  # noqa: E402
 from routers import seo as seo_router  # noqa: E402
+from routers import site_sessions as site_sessions_router  # noqa: E402
 from routers import smore_newsletters as smore_newsletters_router  # noqa: E402
 from routers import specials as specials_router  # noqa: E402
 from routers import student_accounts as student_accounts_router  # noqa: E402
@@ -317,6 +318,7 @@ app.include_router(admin_api_keys_router.device_router)
 app.include_router(capture_devices_router.router)
 app.include_router(family_connections_router.router)
 app.include_router(family_connections_router.device_router)
+app.include_router(site_sessions_router.router)
 app.include_router(admin_secret_requests_router.router)
 app.include_router(auth_router.router)
 app.include_router(scraper_router.router)
@@ -359,8 +361,8 @@ app.include_router(data_audit_router.public_router)
 
 from mcp_server import build_mcp_server  # noqa: E402
 
-_mcp = build_mcp_server(app)
-app.mount("/mcp", _mcp.streamable_http_app())
+_built_mcp = _mcp = build_mcp_server(app)
+app.mount("/mcp", _built_mcp.streamable_http_app())
 # The chat router (routers/chat.py) reads this at request time rather than
 # importing _mcp directly - chat_router is imported, and its router
 # included, before _mcp exists (routers are wired up before the MCP server

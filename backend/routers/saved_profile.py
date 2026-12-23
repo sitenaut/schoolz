@@ -20,7 +20,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import crypto
-from auth import get_current_user, is_api_key_request
+from auth import get_current_user, is_machine_key
 from database import get_db
 from models import ConsentRecord, ServicesProfile, User
 from request_context import CodedHTTPException
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/me/saved-answers", tags=["saved-answers"])
 
 
 async def profile_owner(request: Request, user: User = Depends(get_current_user)) -> User:
-    if is_api_key_request(request):
+    if is_machine_key(request):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "API keys can't reach saved answers")
     return user
 

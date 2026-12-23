@@ -66,6 +66,7 @@ An account is optional. If you make one, schoolz keeps:
 - **Your child's schoolwork in Gradez**, but only if you publish it from the Backpack Capture browser extension. It's read by schoolz's own code, not an AI service. See [backpack-capture.md](backpack-capture.md).
 - **Things you add about your child's classes**, like specials days and late-work policies. These are shared with every guardian linked to that child.
 - **Your own preferences**, like renamed or recolored classes and "I've paid this" ticks. These stay with your account. Other guardians of the same child don't see them.
+- **Your sign-ins to our other sites**, like Localz: which site, the kind of device, and when. Each one works only for that site and can't see your children or their schoolwork.
 - **Saved Localz answers**, only if you choose to save them. They're encrypted and only you can see them.
 
 To delete your account, go to **Account**, then **Security**, then **Delete this account**. That removes your login, your links to your children, your invites, notifications, preferences, saved Localz answers and consent records, and the Backpack Capture pages you published. A child's record and schoolwork stay for any other guardian still linked to them. If you were the last one, email schoolz (the address is on the privacy page) and they'll delete the child's record too. More in [accounts-and-family.md](accounts-and-family.md).

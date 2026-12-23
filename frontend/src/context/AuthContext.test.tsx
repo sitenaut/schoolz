@@ -8,6 +8,8 @@ vi.mock("../lib/track", () => ({ trackEvent: () => {}, trackMeasurement: () => {
 
 // /auth/me answers only when the test says so.
 const me = vi.hoisted(() => ({ resolve: (_res: Response) => {} }));
+const endAllSiteSessions = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../lib/siteSessions", () => ({ endAllSiteSessions }));
 vi.mock("../api", () => ({
   apiFetch: () =>
     new Promise<Response>((resolve) => {
@@ -49,5 +51,20 @@ describe("AuthProvider", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
     await act(async () => me.resolve(answer()));
     expect(screen.getByTestId("who").textContent).toBe("nobody");
+  });
+
+  it("signs our other sites out too, and doesn't wait forever for them", async () => {
+    vi.useFakeTimers();
+    try {
+      endAllSiteSessions.mockReturnValueOnce(new Promise<boolean>(() => {}));
+      render(<AuthProvider><Probe /></AuthProvider>);
+      await act(async () => me.resolve(answer()));
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+      expect(endAllSiteSessions).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(screen.getByTestId("who").textContent).toBe("nobody");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

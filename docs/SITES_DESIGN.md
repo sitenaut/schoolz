@@ -1,8 +1,8 @@
 # Separate sites, one account - design
 
-> **Status:** proposed, nothing built. Replaces "a memorable door, not a
-> second origin" in `docs/LOCALZ_DESIGN.md` ("Routing and the shell") once
-> the owner approves it.
+> **Status:** approved, being built one step at a time ("Order of work").
+> Replaces "a memorable door, not a second origin" in `docs/LOCALZ_DESIGN.md`
+> ("Routing and the shell").
 
 Localz, Campz, Eventz and Gradez each get their own address, name, menu and
 visit report. People keep one account. Each site has its own sign-in, which
@@ -76,11 +76,11 @@ stays on schoolz, behind two-step sign-in.
 ### Signing out
 
 - **Sign out on Localz, Campz or Gradez** ends that site's sign-in only.
-- **Sign out on schoolz** also ends every site sign-in started from that
-  schoolz session. Otherwise someone on a shared computer would leave Gradez
-  open behind them.
-- **Account → Security** lists every site and device, with Remove for each
-  and **Sign out everywhere**.
+- **Sign out on schoolz** ends every site sign-in on every device, as it
+  already does for schoolz itself (Supabase's default). Otherwise someone on a
+  shared computer would leave Gradez open behind them.
+- **Account → Security** lists every site and kind of device, with Sign out
+  for each and for all of them.
 - Changing the password ends all of them, and deleting the account deletes
   them.
 - A sign-in ends after 90 days without use on Localz and Campz, and 30 days
@@ -163,8 +163,23 @@ Our own counter (`page_visits`) already separates the sites by path, so no
 new data is stored. The visit report gets a section per site, and a visit
 that came from one of our other sites says which.
 
-Google Analytics stays on schoolz only. The new sites are covered by the
-counter, and the Localz privacy promise stands as written.
+Google Analytics runs on schoolz, Campz and Eventz, each with its own
+measurement ID, so each has its own reports. It never loads on Localz or
+Gradez.
+
+- **Campz and Eventz are inside the Localz promise today**: the privacy page
+  says nothing about a Localz visit reaches Google, and `isLocalzPath` covers
+  `/localz/camps` and `/local`. Analytics starts on each only on its new
+  address, in the PR that moves it, with the privacy page changed in that PR.
+- **Google never learns which camp someone opened.** A camp's page is
+  reported as `/r/:camp`, as our own counter does.
+- **Each site's Google cookie is its own** (`cookie_domain: "none"`). By
+  default gtag sets it for all of `sitenaut.com`, which would tie one
+  person's visits together across sites and send the cookie to Localz and
+  Gradez too.
+- **Turning analytics off covers every site.** The opt-out is saved per
+  address today, so it becomes a small cookie shared by `sitenaut.com` that
+  holds only that choice.
 
 The `team` flag is saved per address, so a staff sign-in sets it on each site,
 and `?internal=1` works on all of them.
@@ -188,7 +203,7 @@ Each step ships alone and can be undone alone.
 | Step | What | Done when |
 |---|---|---|
 | 0 | Cloudflare: the Localz redirect becomes a 302 | the live address answers 302 |
-| 1 | Sign-in handoff, site keys, the list in Account → Security | tests show each key is refused outside its own list |
+| 1 (built) | Sign-in handoff, site keys, the list in Account → Security. Each site stays off in prod (`live` in `backend/sites.py`) until its own step | tests show each key is refused outside its own list |
 | 2 | Site switching, and Localz on its own address | old links land, old visitors don't loop |
 | 3 | Campz, after the duplicate camps are merged | reminders work from Campz |
 | 4 | Eventz | `/local` lands there |
@@ -197,17 +212,15 @@ Each step ships alone and can be undone alone.
 Tests that matter most: every signed-in route is refused to every site key
 that doesn't list it (generated from `tests/snapshots/route_gates.txt`, so a
 new route is covered by default), a code works once and only with its own
-verifier, and signing out of schoolz ends the site sign-ins it started.
+verifier, and signing out of schoolz ends every site sign-in.
 
 **Outside the repo:** DNS records and certificates for each address, the
-Cloudflare rule in step 0, and a Search Console entry per public site.
+Cloudflare rule in step 0, a Search Console entry per public site, and a
+Google Analytics property each for Campz and Eventz.
 
-## Decisions for the owner
+## Decisions
 
-1. **Google Analytics on Campz and Eventz?** Proposed: no.
-2. **Homework counts on My family move to Gradez?** Proposed: yes. Leaving
-   them on schoolz would leave some grade information behind the easier
-   sign-in.
-3. **Grade questions to the assistant only on Gradez?** Proposed: yes, for
-   the same reason.
-4. **How long a Gradez sign-in lasts?** Proposed: 30 days.
+1. **Google Analytics:** on for Campz and Eventz, off for Localz and Gradez.
+2. **Homework counts and low grades on My family** move to Gradez.
+3. **The assistant** answers grade questions only on Gradez.
+4. **A Gradez sign-in** lasts 30 days.

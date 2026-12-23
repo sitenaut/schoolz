@@ -17,6 +17,7 @@ Disallow: /family
 Disallow: /gradez
 Disallow: /gmail
 Disallow: /start
+Disallow: /continue
 Disallow: /invites/
 Disallow: /es/account
 Disallow: /es/admin
@@ -29,6 +30,7 @@ Disallow: /es/family
 Disallow: /es/gradez
 Disallow: /es/gmail
 Disallow: /es/start
+Disallow: /es/continue
 Disallow: /es/invites/
 Disallow: /zh/account
 Disallow: /zh/admin
@@ -41,6 +43,7 @@ Disallow: /zh/family
 Disallow: /zh/gradez
 Disallow: /zh/gmail
 Disallow: /zh/start
+Disallow: /zh/continue
 Disallow: /zh/invites/
 Disallow: /ko/account
 Disallow: /ko/admin
@@ -53,6 +56,7 @@ Disallow: /ko/family
 Disallow: /ko/gradez
 Disallow: /ko/gmail
 Disallow: /ko/start
+Disallow: /ko/continue
 Disallow: /ko/invites/
 Disallow: /hi/account
 Disallow: /hi/admin
@@ -65,6 +69,7 @@ Disallow: /hi/family
 Disallow: /hi/gradez
 Disallow: /hi/gmail
 Disallow: /hi/start
+Disallow: /hi/continue
 Disallow: /hi/invites/
 
 Sitemap: https://schoolz.sitenaut.com/sitemap.xml

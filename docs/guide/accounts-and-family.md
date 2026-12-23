@@ -143,7 +143,8 @@ Press your username at the top right, then **Account**. The settings have these 
 Go to **Account**, then **Security**.
 
 - **Password**: type a **New password** of at least 8 characters, type it again under **Confirm new password**, and press **Update password**. If you sign in with Google, this says "Signed in with Google" instead. Change that password in your Google account.
-- **Sessions**: press **Sign out** to sign out on this device.
+- **Sessions**: press **Sign out** to sign out of schoolz. That also signs you out of our other sites, like Localz.
+- **Other sites**: the other sites you're signed in to with this account, and on which kind of device. Press **Sign out** next to one to end it. This only shows once you've signed in to one.
 - **Backpack Capture** (only if you've connected it): every computer whose Backpack Capture sends schoolwork to your account, with when it was connected and last used. Press **Disconnect** to cut one off at once. A connected computer can only send pages and see your children's names. It can't do anything else on your account.
 
 Family accounts aren't asked for a two-step sign-in code.

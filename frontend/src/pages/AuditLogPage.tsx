@@ -13,7 +13,7 @@ export type AuditEvent = {
   status: number | null;
   actor_user_id: string | null;
   actor: string | null;
-  credential: "session" | "api_key" | "capture_key" | null;
+  credential: "session" | "api_key" | "capture_key" | "family_key" | "site_key" | null;
   api_key_id: string | null;
   method: string | null;
   route: string | null;
@@ -37,6 +37,11 @@ export const ACTION_LABELS: Record<string, string> = {
   "api_key.device_approve": "Approved API key request",
   "api_key.device_deny": "Denied API key request",
   "api_key.device_issued": "API key handed to the script",
+  "site_session.authorize": "Continued to another of our sites",
+  "site_session.issued": "Signed in to another of our sites",
+  "site_session.revoke": "Signed one of our other sites out",
+  "site_session.revoke_all": "Signed all our other sites out",
+  "site_session.revoke_self": "Signed out on another of our sites",
   "capture_device.approve": "Connected Backpack Capture on a computer",
   "capture_device.deny": "Cancelled connecting Backpack Capture",
   "capture_device.issued": "Backpack Capture collected its key",
@@ -203,6 +208,11 @@ export function AuditLogPage() {
           {e.credential === "capture_key" && (
             <span className="note" style={{ display: "block" }}>
               via Backpack Capture
+            </span>
+          )}
+          {e.credential === "site_key" && (
+            <span className="note" style={{ display: "block" }}>
+              via another of our sites
             </span>
           )}
         </span>
