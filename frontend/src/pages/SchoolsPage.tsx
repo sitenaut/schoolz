@@ -1,7 +1,8 @@
 import { can } from "../lib/permissions";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { enrolledGradYears } from "../lib/classYears";
 import { foldAccents } from "../lib/i18n";
 import { apiFetch } from "../api";
 import { useAuth } from "../context/AuthContext";
@@ -13,7 +14,7 @@ import { IconSearch } from "../components/icons";
 import { SeoHead } from "../components/SeoHead";
 import { errorDetail } from "../lib/errorDetail";
 import { SCHOOL_TYPE_TIERS } from "../lib/schoolType";
-import type { School, SchoolClassYear } from "../types";
+import type { School } from "../types";
 
 export function SchoolsPage() {
   const { t } = useTranslation();
@@ -50,27 +51,11 @@ export function SchoolsPage() {
     [schools],
   );
 
-  // A high school's class chips, shown inline on its tile so a parent can
-  // jump straight to "Class of 2029" without a stop at the school page
-  // first. Fetched only for the high schools actually in view (a bounded,
-  // small set - a district has a handful at most).
-  const [classYearsBySlug, setClassYearsBySlug] = useState<Record<string, SchoolClassYear[]>>({});
-  const highSchoolSlugs = useMemo(() => schools.filter((s) => s.school_type === "high").map((s) => s.slug).join(","), [schools]);
-  useEffect(() => {
-    if (!highSchoolSlugs) return;
-    let cancelled = false;
-    Promise.all(
-      highSchoolSlugs.split(",").map((slug) => apiFetch(`/schools/${slug}/class-years`).then((r) => (r.ok ? r.json() : []))),
-    ).then((results) => {
-      if (cancelled) return;
-      const bySlug: Record<string, SchoolClassYear[]> = {};
-      highSchoolSlugs.split(",").forEach((slug, i) => (bySlug[slug] = results[i]));
-      setClassYearsBySlug(bySlug);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [highSchoolSlugs]);
+  // A high school's class chips, on its tile so a parent can jump straight to
+  // "Class of 2029". Worked out here, not fetched: asking the API school by
+  // school was 110 requests at once, against four database connections
+  // (2026-12-23).
+  const gradYears = enrolledGradYears();
 
   const addSchool = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,11 +136,11 @@ export function SchoolsPage() {
                     {s.logo_url ? <img className={logoClass("sopt-logo", s)} src={s.logo_url} alt="" /> : null}
                     {s.short_name || s.name}
                   </Link>
-                  {(classYearsBySlug[s.slug]?.length ?? 0) > 0 && (
+                  {s.school_type === "high" && (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                      {classYearsBySlug[s.slug].map((c) => (
-                        <Link key={c.grad_year} className="tag" style={{ textDecoration: "none" }} to={`/schools/${s.slug}/class-of-${c.grad_year}`}>
-                          {c.grad_year}
+                      {gradYears.map((year) => (
+                        <Link key={year} className="tag" style={{ textDecoration: "none" }} to={`/schools/${s.slug}/class-of-${year}`}>
+                          {year}
                         </Link>
                       ))}
                     </div>

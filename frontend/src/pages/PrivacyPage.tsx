@@ -518,7 +518,9 @@ export function PrivacyPage() {
         <li>
           <strong>Fly.io</strong> — hosts the website and backend. Like most web servers, ours writes a line to
           Fly.io's logs for each page your browser loads from it, with the page's address, the page you came from,
-          your browser and your IP address; Fly.io keeps those logs for a limited time.
+          your browser and your IP address; Fly.io keeps those logs for a limited time. To keep one connection
+          from overloading the site, our backend also counts recent requests per IP address. That count is only
+          in memory, is gone within minutes, and is never saved.
         </li>
         <li>
           <strong>Anthropic</strong> — the AI service described above.

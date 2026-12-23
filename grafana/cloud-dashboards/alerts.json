@@ -1965,6 +1965,78 @@
       "interval": "5m",
       "rules": [
         {
+          "uid": "schoolz-traffic-spike",
+          "title": "schoolz: far more traffic than usual",
+          "condition": "C",
+          "for": "5m",
+          "labels": {
+            "app": "schoolz",
+            "tier": "info",
+            "kind": "cause",
+            "component": "api",
+            "severity": "info"
+          },
+          "annotations": {
+            "summary": "{{ printf \"%.0f\" $values.B.Value }} {{ $labels.traffic }} requests in 30 minutes, far above normal",
+            "description": "\"visitor\" is a real rush (a post, a flyer) or a crawler we don't recognise yet; \"automated\" is one we do (not watched during the nightly prerender warm-up). A school page is about 12 requests. If it is hurting anyone, the availability or latency SLO has its own alert.",
+            "runbook_url": "${RUNBOOK_URL}#schoolz-traffic-spike",
+            "dashboard_url": "${GRAFANA_URL}/d/schoolz-api"
+          },
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "orgId": 1,
+          "folderUID": "schoolz",
+          "ruleGroup": "schoolz-info",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 1800,
+                "to": 0
+              },
+              "datasourceUid": "${DS_METRICS}",
+              "model": {
+                "refId": "A",
+                "expr": "(sum by (traffic) (increase(schoolz_http_interactive_get_duration_seconds_count{service_namespace=\"schoolz\", service_name=\"schoolz-api\", traffic=\"visitor\"}[30m])) > 1000) or (sum by (traffic) (increase(schoolz_http_interactive_get_duration_seconds_count{service_namespace=\"schoolz\", service_name=\"schoolz-api\", traffic=\"automated\"}[30m])) > 5000 unless on () max(max_over_time(schoolz_job_in_flight{service_namespace=\"schoolz\", job_kind=\"prerender.warm\"}[30m])) > 0)",
+                "instant": true,
+                "editorMode": "code"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "reducer": "last",
+                "expression": "A",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
           "uid": "schoolz-route-5xx",
           "title": "schoolz: a route is returning 5xx",
           "condition": "C",
@@ -2810,7 +2882,80 @@
               "datasourceUid": "${DS_SQL}",
               "model": {
                 "refId": "A",
-                "rawSql": "SELECT j.kind, j.name AS job, COALESCE(j.last_error_code, 'unknown') AS error_code, 1 AS value\nFROM scheduled_jobs j\nWHERE j.enabled AND (\n  SELECT count(*) FROM (\n    SELECT r.status FROM job_runs r\n    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n    ORDER BY r.started_at DESC LIMIT 2\n  ) last2 WHERE last2.status = 'error'\n) = 2",
+                "rawSql": "SELECT j.kind, j.name AS job, COALESCE(j.last_error_code, 'unknown') AS error_code, 1 AS value\nFROM scheduled_jobs j\nWHERE j.enabled AND j.last_error_code IS DISTINCT FROM 'source_blocked' AND (\n  SELECT count(*) FROM (\n    SELECT r.status FROM job_runs r\n    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n    ORDER BY r.started_at DESC LIMIT 2\n  ) last2 WHERE last2.status = 'error'\n) = 2",
+                "rawQuery": true,
+                "format": "table",
+                "editorMode": "code"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "reducer": "last",
+                "expression": "A",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "schoolz-source-blocked",
+          "title": "schoolz: a source is refusing our scans",
+          "condition": "C",
+          "for": "0m",
+          "labels": {
+            "app": "schoolz",
+            "tier": "ticket",
+            "kind": "symptom",
+            "component": "scans",
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "{{ printf \"%.0f\" $values.B.Value }} {{ $labels.kind }} job(s) refused twice in a row",
+            "description": "The site answered 403 or a bot wall. What we stored stays up and goes stale. Ask it for less or ask its owner; don't disguise the request.",
+            "runbook_url": "${RUNBOOK_URL}#schoolz-source-blocked",
+            "dashboard_url": "${GRAFANA_URL}/d/schoolz-scans"
+          },
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "orgId": 1,
+          "folderUID": "schoolz",
+          "ruleGroup": "schoolz-sql",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "${DS_SQL}",
+              "model": {
+                "refId": "A",
+                "rawSql": "SELECT j.kind, count(*) AS value\nFROM scheduled_jobs j\nWHERE j.enabled AND (\n  SELECT count(*) FROM (\n    SELECT r.error_code FROM job_runs r\n    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n    ORDER BY r.started_at DESC LIMIT 2\n  ) last2 WHERE last2.error_code = 'source_blocked'\n) = 2\nGROUP BY j.kind",
                 "rawQuery": true,
                 "format": "table",
                 "editorMode": "code"

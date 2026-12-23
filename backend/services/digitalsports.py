@@ -1,7 +1,15 @@
 """DigitalSports (`<school>.digitalsports.com`, "Powered by VantageSportz") - the
 athletics-scheduling platform behind `School.athletics_url` when that link is a
 `<host>.digitalsports.com` site (Wood-Ridge; the North Jersey Interscholastic
-Conference's schools). No auth, no bot wall, server-rendered, plain httpx.
+Conference's schools). No auth, server-rendered, plain httpx.
+
+Their robots.txt allows the schedule pages and asks for 10 seconds between
+requests (`Crawl-delay: 10`). We once ignored it - about 3,600 requests a day,
+back to back - and on 2026-12-22 every one of their sites began answering 403.
+So all requests to the vendor go through `_get`: one at a time, CRAWL_DELAY_S
+apart, whichever school they are for. A refusal stops everything for
+REFUSED_FOR_S. Never send these through the scraper or a browser's user agent
+to get past a refusal.
 
 The schedule page (`/pages/schedule/schedule.php`) pages by week: its arrows
 call
@@ -22,14 +30,30 @@ Row shape:
 An away game has no `.opponent` class: `<span class='theme-color'> @ X</span> @ <a>Venue</a>`.
 """
 
+import asyncio
+import logging
 import re
+import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
 from bs4 import BeautifulSoup
 
+from scheduler.errors import ScanError
+
+logger = logging.getLogger(__name__)
+
 SOURCE = "digitalsports"
+
+CRAWL_DELAY_S = 10.0
+REFUSED_FOR_S = 24 * 3600
+_REFUSALS = frozenset({401, 403, 429})
+# Under a day, so a daily scan always reads afresh, and long enough that a
+# middle school listed on its high school's site reuses that site's pages.
+_WEEK_TTL_S = 20 * 3600
+# A site that is down gets this many tries in a row, not one per week.
+_GIVE_UP_AFTER = 3
 
 _ET = ZoneInfo("America/New_York")
 _HOST_RE = re.compile(r"^https?://([a-z0-9-]+)\.digitalsports\.com(?:[/?#]|$)", re.I)
@@ -95,9 +119,10 @@ def parse_week(html: str) -> list[dict]:
         for row in table.select("tbody tr"):
             cells = row.find_all("td")
             link = row.find("a", href=_EVENT_ID_RE)
-            if len(cells) < 3 or not link:
+            event = _EVENT_ID_RE.search(str(link["href"])) if link else None
+            if len(cells) < 3 or not link or not event:
                 continue
-            event_id = _EVENT_ID_RE.search(link["href"]).group(1)
+            event_id = event.group(1)
             name = " ".join(link.get_text(" ", strip=True).split())
             m = _TITLE_RE.match(name)
             kind_word = m.group("kind").title() if m else None
@@ -145,24 +170,77 @@ def parse_week(html: str) -> list[dict]:
     return out
 
 
-async def fetch_events(host: str, start: date, end: date, timeout: float = 30.0) -> list[dict]:
-    """Every event in [start, end], one request per week. A week that fails
-    (one 5xx) is skipped rather than failing the scan, unless every week fails -
-    then the site is down and the scan should say so."""
+class Refused(Exception):
+    """The vendor is refusing us. Not a scan failure to retry: we stay away."""
+
+
+class _Vendor:
+    """What this process knows about the vendor: when it was last asked, whether
+    it is refusing us, and the weeks already read. In memory on purpose: a
+    restart costs one more request."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.asked_at: float | None = None
+        self.refused_at: float | None = None
+        self.weeks: dict[tuple[str, date], tuple[float, list[dict]]] = {}
+
+
+_vendor = _Vendor()
+
+
+async def _get(client: httpx.AsyncClient, host: str, monday: date) -> httpx.Response:
+    """One request, in turn and CRAWL_DELAY_S after the last one finished."""
+    async with _vendor.lock:
+        # Checked inside the lock: another school's scan may have been refused
+        # while this one waited its turn.
+        if _vendor.refused_at is not None and time.monotonic() - _vendor.refused_at < REFUSED_FOR_S:
+            raise Refused("digitalsports.com refused us in the last day, so it wasn't asked again")
+        if _vendor.asked_at is not None:
+            await asyncio.sleep(max(0.0, _vendor.asked_at + CRAWL_DELAY_S - time.monotonic()))
+        try:
+            resp = await client.get(f"https://{host}.digitalsports.com{_PATH}", params={"filter": "bydate", "date": monday.isoformat()})
+        finally:
+            _vendor.asked_at = time.monotonic()
+        if resp.status_code in _REFUSALS:
+            _vendor.refused_at = time.monotonic()
+            raise Refused(f"{host}.digitalsports.com answered HTTP {resp.status_code}")
+        _vendor.refused_at = None
+        return resp
+
+
+async def fetch_events(host: str, start: date, end: date, timeout: float = 30.0) -> tuple[list[dict], list[date]]:
+    """(events in [start, end], Mondays of the weeks that couldn't be read), one
+    request per week. The caller must not take a missing game in an unread week
+    for a cancelled one. Raises Refused, or ScanError when no week was read."""
+    now = time.monotonic()
+    _vendor.weeks = {k: v for k, v in _vendor.weeks.items() if now - v[0] < _WEEK_TTL_S}
     out: dict[str, dict] = {}
-    failures = 0
+    unread: list[date] = []
+    failed_in_a_row = 0
     weeks = _week_starts(start, end)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers={"User-Agent": "schoolz-athletics/1.0"}) as client:
         for monday in weeks:
-            try:
-                resp = await client.get(f"https://{host}.digitalsports.com{_PATH}", params={"filter": "bydate", "date": monday.isoformat()})
-                resp.raise_for_status()
-            except httpx.HTTPError:
-                failures += 1
-                continue
-            for event in parse_week(resp.text):
+            stored = _vendor.weeks.get((host, monday))
+            if stored is None:
+                if failed_in_a_row >= _GIVE_UP_AFTER:
+                    unread.append(monday)
+                    continue
+                try:
+                    resp = await _get(client, host, monday)
+                    resp.raise_for_status()
+                except httpx.HTTPError as exc:
+                    logger.warning("digitalsports_week_unread", extra={"host": host, "week": monday.isoformat(), "reason": f"{type(exc).__name__}: {exc}"[:200]})
+                    failed_in_a_row += 1
+                    unread.append(monday)
+                    continue
+                failed_in_a_row = 0
+                stored = _vendor.weeks[(host, monday)] = (time.monotonic(), parse_week(resp.text))
+            for event in stored[1]:
                 if start <= event["start_date"].date() <= end:
-                    out[event["external_uid"]] = event
-    if weeks and failures == len(weeks):
-        raise httpx.HTTPError(f"{host}.digitalsports.com: every weekly schedule request failed")
-    return list(out.values())
+                    # A copy: the scan adds its own fields, and a sibling
+                    # school's scan reads the same stored week.
+                    out[event["external_uid"]] = dict(event)
+    if weeks and len(unread) == len(weeks):
+        raise ScanError("source_unavailable", f"{host}.digitalsports.com: no weekly schedule page could be read", stage="fetch")
+    return list(out.values()), unread

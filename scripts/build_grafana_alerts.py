@@ -284,6 +284,12 @@ HTTP = "http_server_request_duration_seconds"
 # code (backend/main.py:record_interactive_get).
 VISITOR_GET = "schoolz_http_interactive_get_duration_seconds"
 VISITORS = sel(API, 'traffic="visitor"')
+AUTOMATED = sel(API, 'traffic="automated"')
+# GETs in 30 minutes, all API machines, far above anything normal. Read from this
+# metric for Dec 9-23 2026. Visitors: 319 in the busiest ordinary half hour,
+# 12,558 at the height of the unnamed crawler. Crawlers and rendered pages: the
+# nightly warm-up alone makes 5,600-8,000, so that half is quiet while it runs.
+TRAFFIC_SPIKE = {"visitor": 1000, "automated": 5000}
 
 # Shared with build_grafana_slos.py, which turns the same list into SLO
 # definitions - one source for the objective and for the alert on it.
@@ -511,7 +517,7 @@ def rules() -> list:
             "schoolz-job-failing", "schoolz: a scan has failed twice in a row",
             "SELECT j.kind, j.name AS job, COALESCE(j.last_error_code, 'unknown') AS error_code, 1 AS value\n"
             "FROM scheduled_jobs j\n"
-            "WHERE j.enabled AND (\n"
+            "WHERE j.enabled AND j.last_error_code IS DISTINCT FROM 'source_blocked' AND (\n"
             "  SELECT count(*) FROM (\n"
             "    SELECT r.status FROM job_runs r\n"
             "    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n"
@@ -524,8 +530,44 @@ def rules() -> list:
                         "/admin has the stage and traceback for this job.",
             dashboard="schoolz-scans",
         ),
+        sql(
+            "schoolz-source-blocked", "schoolz: a source is refusing our scans",
+            # One alert per kind of scan however many schools it covers: 58
+            # schools read one vendor, and its refusal was 58 alerts, twice a day.
+            # Errors and warnings both, so it doesn't matter how a scan reports it.
+            "SELECT j.kind, count(*) AS value\n"
+            "FROM scheduled_jobs j\n"
+            "WHERE j.enabled AND (\n"
+            "  SELECT count(*) FROM (\n"
+            "    SELECT r.error_code FROM job_runs r\n"
+            "    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n"
+            "    ORDER BY r.started_at DESC LIMIT 2\n"
+            "  ) last2 WHERE last2.error_code = 'source_blocked'\n"
+            ") = 2\n"
+            "GROUP BY j.kind", 0,
+            tier="ticket", kind="symptom", component="scans", for_="0m",
+            summary="{{ printf \"%.0f\" $values.B.Value }} {{ $labels.kind }} job(s) refused twice in a row",
+            description="The site answered 403 or a bot wall. What we stored stays up and goes stale. "
+                        "Ask it for less or ask its owner; don't disguise the request.",
+            dashboard="schoolz-scans",
+        ),
 
         # ---- info: triggers, never interruptions ---------------------------
+        prom(
+            "schoolz-traffic-spike", "schoolz: far more traffic than usual",
+            # Each half only returns a series past its own limit, so quiet is
+            # "no data", which is OK, and the value is the request count.
+            f"(sum by (traffic) (increase({VISITOR_GET}_count{VISITORS}[30m])) > {TRAFFIC_SPIKE['visitor']})"
+            f" or (sum by (traffic) (increase({VISITOR_GET}_count{AUTOMATED}[30m])) > {TRAFFIC_SPIKE['automated']}"
+            f" unless on () max(max_over_time(schoolz_job_in_flight{sel(WARM_UP)}[30m])) > 0)",
+            0, range_s=1800,
+            tier="info", kind="cause", component="api", for_="5m",
+            summary="{{ printf \"%.0f\" $values.B.Value }} {{ $labels.traffic }} requests in 30 minutes, far above normal",
+            description="\"visitor\" is a real rush (a post, a flyer) or a crawler we don't recognise yet; "
+                        "\"automated\" is one we do (not watched during the nightly prerender warm-up). A school "
+                        "page is about 12 requests. If it is hurting anyone, the availability or latency SLO has its own alert.",
+            dashboard="schoolz-api",
+        ),
         prom(
             "schoolz-route-5xx", "schoolz: a route is returning 5xx",
             f'sum by (http_route, http_request_method) (increase({HTTP}_count'

@@ -140,6 +140,16 @@ If it started with a deploy, roll back first and diagnose second.
 A steady trickle of 5xx. Same path as the fast alert without the urgency: find
 the route, find the exception in Loki (`service_name="schoolz-api"`, level error).
 
+If the errors are 503s with `db_pool_busy` lines, nothing is crashing: something
+is asking for more than the database connections can serve. Count requests by
+`route` and `traffic` for the hour. One route far above the rest is a page
+sending too many requests at once; every route up together is a crawler, and
+Faro's `browser_userAgent` and `browser_viewportWidth` say which (label it in
+`frontend/src/lib/prerenderReady.ts`). `rate_limited` lines mean
+`backend/anonymous_rate_limit.py` is already slowing an address; if there are
+none, the crawler is using many. Their addresses are only in the web app's live
+log (`fly logs -a schoolz-web`), so look while it is still running.
+
 ### schoolz-slo-api-latency-fast
 ### schoolz-slo-api-latency-slow
 More than 5% of visitors' interactive GETs are taking over a second. It reads
@@ -212,6 +222,20 @@ This specific job's last two runs both errored. `/admin` → Jobs → Runs has t
 stage and traceback. One failure is a flaky site; two is a changed layout, a
 dead URL, or a source that now blocks us.
 
+A site refusing us (`source_blocked`) is left to the next alert.
+
+### schoolz-source-blocked
+A site is refusing a kind of scan: its last two runs were both `source_blocked`.
+One alert per kind, with how many jobs; `/admin` -> Jobs has which. Pages keep
+showing what was stored, so the cost is stale information, not a gap.
+
+Read the site's robots.txt first, and count what we ask of it: too many requests,
+too fast, is the usual reason, and asking for less is the fix
+(`services/digitalsports.py` waits out the vendor's `Crawl-delay` and stays away
+for a day after a refusal). If it still refuses, ask the site's owner for
+permission or link to it instead. Never answer a refusal with another address or a
+browser's user agent.
+
 ### schoolz-memory-high
 A process is within 15% of its machine's memory. For the scheduler the next
 event is an OOM kill that abandons the running scan. Find what's running
@@ -225,7 +249,8 @@ seconds for one, then gets a 503 "busy" with `Retry-After` (log line
 `db_pool_busy`; the page retries once); a scan waits 30 and fails
 `db_pool_timeout`. A burst of page loads is the usual cause on the API: the
 three lists every page asks for are cached for anonymous visitors
-(`services/public_lists.py`), so check for a crawler loading the app itself
+(`services/public_lists.py`), and so is a school's own page for a minute
+(`school_page_cache.py`), so check for a crawler loading the app itself
 (requests tagged `traffic="automated"`, see the latency SLO above). Look for one slow query in traces, or a code path
 holding a session across a network call. Don't just raise the pool: all
 processes share the session pooler's 15 connections (the sum is in
@@ -265,6 +290,25 @@ provider's status page; /admin → Chatbot can switch providers meanwhile.
 ### schoolz-alexa-errors
 The Alexa skill's Lambda is failing invocations. Its CloudWatch log group has
 the traceback; the Operations dashboard shows whether it's every call or a few.
+
+### schoolz-traffic-spike
+The API answered far more page requests in 30 minutes than it ever does on an
+ordinary day (`TRAFFIC_SPIKE` in the alerts builder has the limits and what
+normal is). The `traffic` label says which kind:
+
+- `visitor`: a real rush, or a crawler that looks like a person. Faro tells them
+  apart (`observability` skill): people arrive on phones, on one or two pages,
+  from a post; a crawler has one browser and window size, a new session for every
+  page, and walks through every school. For a crawler, add a rule to
+  `isCrawlerLoad` (`frontend/src/lib/prerenderReady.ts`).
+- `automated`: a crawler already recognised, or something rendering pages in a loop.
+  Not watched while the nightly `prerender.warm` runs and for 30 minutes after: it
+  makes more requests than the limit by itself.
+
+A rush on one school is what `backend/school_page_cache.py` absorbs. One address
+asking too much is refused by `backend/anonymous_rate_limit.py`, which logs
+`rate_limited` (refused requests still count here).
+Nothing to do if no SLO alert is firing and it is people.
 
 ### schoolz-route-5xx
 Context for an availability burn: which route, how many. Nothing to do if the
