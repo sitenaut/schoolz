@@ -233,6 +233,19 @@ export function PrivacyPage() {
           </tr>
           <tr>
             <td>
+              Your sign-ins to our other sites, such as Localz: which site, the kind of device (like "iPhone"), when you
+              signed in and when it was last used
+            </td>
+            <td>Our database</td>
+            <td>
+              So you can use one account on all of them and sign any of them out from the Account page. Each sign-in works
+              only for that site's own features and can't see your children or their schoolwork. It's deleted when you sign
+              it out, sign out of schoolz, change your password or delete your account, and stops working after 90 days
+              without use.
+            </td>
+          </tr>
+          <tr>
+            <td>
               Your child's schoolwork in Gradez: the school-portal pages you send from Backpack Capture, what's read
               from them (assignments, due dates, grades, class schedule, announcements, teachers' email addresses),
               and each update's log
@@ -412,7 +425,7 @@ export function PrivacyPage() {
             <td>
               A security record of sign-ins and account and access changes: when you sign in, change or reset your
               password, delete your account, accept an invitation to a child's records, remove a student's login, or connect or
-              disconnect a Backpack Capture computer, plus everything admins do to accounts, roles, keys, connected inboxes,
+              disconnect a Backpack Capture computer, or sign in to or out of our other sites, plus everything admins do to accounts, roles, keys, connected inboxes,
               the assistant's settings and Localz listings
             </td>
             <td>Our database</td>

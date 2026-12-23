@@ -6,6 +6,7 @@ import { supabase } from "../supabase";
 import { apiFetch, setLocalToken, clearLocalToken, getLocalToken, setCachedAccessToken } from "../api";
 import { errorDetail } from "../lib/errorDetail";
 import { ROUTER_BASENAME } from "../lib/i18n";
+import { endAllSiteSessions } from "../lib/siteSessions";
 import { hasStoredSession, recoverSession } from "../lib/sessionRecovery";
 
 function safeLocalStorage(): Storage | undefined {
@@ -19,6 +20,8 @@ function safeLocalStorage(): Storage | undefined {
 // How long the app will sit on "Loading…" before offering the visitor a
 // way out. Only reachable if the auth check never resolves at all.
 const AUTH_TIMEOUT_MS = 8000;
+// How long signing out waits for our other sites to be signed out too.
+const SITES_SIGN_OUT_MS = 3000;
 
 type CurrentUser = {
   id: string;
@@ -280,6 +283,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     // Any /auth/me still in flight belongs to the account being signed out.
     loadSeq.current += 1;
+    // Our other sites first, while this sign-in can still ask. Bounded, so an
+    // unreachable API never keeps someone from signing out here.
+    if (user) await Promise.race([endAllSiteSessions(), new Promise((r) => setTimeout(r, SITES_SIGN_OUT_MS))]);
     if (IS_SUPABASE_AUTH && supabase) {
       await supabase.auth.signOut();
     } else {

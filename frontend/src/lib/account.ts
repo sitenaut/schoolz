@@ -3,6 +3,7 @@ import { IS_SUPABASE_AUTH } from "../authConfig";
 import { supabase } from "../supabase";
 import { errorDetail } from "./errorDetail";
 import { ROUTER_BASENAME } from "./i18n";
+import { endAllSiteSessions } from "./siteSessions";
 
 /** Account self-service. Every function is mode-aware: in prod the
  * password lives in Supabase Auth (the backend never sees it), locally
@@ -32,18 +33,21 @@ export async function saveAccountLanguage(lang: string): Promise<void> {
   }
 }
 
-export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+/** Also signs the account out of our other sites (the API does it itself in
+ * local mode). False when the password changed but that part failed. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<boolean> {
   if (IS_SUPABASE_AUTH) {
     if (!supabase) throw new Error("Auth is not configured");
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) throw new Error(error.message);
-    return;
+    return endAllSiteSessions();
   }
   const res = await apiFetch("/auth/change-password", {
     method: "POST",
     body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
   });
   if (!res.ok) throw new Error(await detail(res, "Could not change password"));
+  return true;
 }
 
 /** Returns a dev-only reset token in local auth mode (no mailer there);
@@ -68,6 +72,7 @@ export async function completePasswordReset(token: string | null, newPassword: s
     if (!supabase) throw new Error("Auth is not configured");
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) throw new Error(error.message);
+    await endAllSiteSessions();
     return null;
   }
   const res = await apiFetch("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, new_password: newPassword }) });

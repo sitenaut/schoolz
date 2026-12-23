@@ -146,6 +146,40 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class SiteSession(Base):
+    """One person's sign-in to another of our sites, on one device
+    (docs/SITES_DESIGN.md, routers/site_sessions.py). Its key acts as them
+    only on that site's routes (sites.SITES). Only the SHA-256 is stored;
+    removing the row signs that device out of that site."""
+
+    __tablename__ = "site_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    site: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The kind of device ("iPhone"), so a person can tell their sign-ins apart.
+    device: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    key_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SiteSignInCode(Base):
+    """The one-time code that carries a sign-in from schoolz to a site, good
+    for a minute. Only its SHA-256 is stored, and using it deletes it."""
+
+    __tablename__ = "site_sign_in_codes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    site: Mapped[str] = mapped_column(String(20), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    challenge: Mapped[str] = mapped_column(String(43), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ApiKeyRequest(Base):
     """A pending device-flow login (`scripts/schoolz-api.sh login`): the
     script holds `device_code` and polls; a super admin approves by

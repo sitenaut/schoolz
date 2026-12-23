@@ -874,6 +874,23 @@ PATCH /seasonal-guides/{guide_id}
   path guide_id: string
   body: SeasonalGuidePatch
   -> 200: SeasonalGuideOut
+DELETE /site-sessions
+  -> 204: -
+GET /site-sessions
+  -> 200: list[SiteSessionOut]
+POST /site-sessions/authorize
+  body: AuthorizeIn
+  -> 200: AuthorizeOut
+GET /site-sessions/self
+  -> 200: SelfOut
+POST /site-sessions/self/revoke
+  -> 204: -
+POST /site-sessions/token
+  body: TokenIn
+  -> 200: TokenOut
+DELETE /site-sessions/{session_id}
+  path session_id: string
+  -> 204: -
 GET /smore-newsletters
   -> 200: list[SmoreNewsletterOut]
 POST /smore-newsletters
@@ -1090,6 +1107,8 @@ AudienceConfig { escalation_model?: string | null, model?: string, provider?: st
 AuditEventOut { action: string, actor: string | null, actor_user_id: string | null, api_key_id: string | null, credential: string | null, id: integer, method: string | null, outcome: string, request_id: string | null, route: string | null, status: integer | null, target: object | null, ts: string(date-time) }
 AuditMatchedOut { classroom: ChildWorkItemOut | null, genesis: ChildGradeEntryOut | null, title: string }
 AuditPage { events: list[AuditEventOut], next_before_id: integer | null }
+AuthorizeIn { challenge: string, site: string }
+AuthorizeOut { callback_url: string, code: string }
 BellPeriodEntry { end: string, name: string, start: string }
 BillzImportIn { text: string }
 BillzImportOut { created: list[ScheduledJobOut], skipped: list[BillzImportSkipOut] }
@@ -1364,9 +1383,11 @@ SecretPollOut { command?: string | null, secret_names?: list[string] | null, sta
 SecretRequestIn { client_name: string, command: string, reason: string, secret_names: list[string] }
 SecretRequestOut { api_key_name: string | null, client_name: string, collected_at: string(date-time) | null, command: string, created_at: string(date-time), decided_at: string(date-time) | null, decided_by: string | null, expires_at: string(date-time), reason: string, requested_ip: string | null, secret_names: list[string], status: string, user_code: string }
 SecretRequestStarted { device_code: string, expires_in: integer, interval: integer, user_code: string }
+SelfOut { email: string, preferred_language: string | null, site: string, staff: boolean }
 ServiceEntry { cost?: Cost | null, delivery?: enum(in_person,online,both) | null, description?: string | null, hours?: Hours | null, name?: string | null, place?: ProgramPlace | null, signup?: Signup | null, type?: string | null, who?: WhoCanCome | null }
 Signup { how?: string | null, opens_on?: string(date) | null, status?: enum(drop_in,open,waitlist,closed) | null }
 SignupOut { how?: string | null, opens_on?: string(date) | null, status: string }
+SiteSessionOut { created_at: string(date-time), device: string | null, id: string, last_used_at: string(date-time), site: string }
 SmoreBlockOut { block_type: string, first_seen_at: string(date-time), id: string, image_url: string | null, link_url: string | null, pending_vision_extraction: boolean, position: integer, text_content: string | null, vision_extracted_text: string | null }
 SmoreNewsletterCreate { cron_expr?: string, district_id?: string | null, enabled?: boolean, label?: string | null, run_once?: boolean, school_id?: string | null, source_type?: string, timezone?: string, url: string }
 SmoreNewsletterOut { created_at: string(date-time), district_id?: string | null, district_name?: string | null, id: string, label: string | null, last_scanned_at: string(date-time) | null, latest_summary: string | null, scheduled_job?: ScheduledJobOut | null, school_id: string | null, school_name?: string | null, source_type?: string, url: string }
@@ -1411,6 +1432,8 @@ TodayWeatherOut { condition: string, date?: string | null, day_label?: string, d
 TodoGradeOut { percent: number | null, score_earned: number | null, score_possible: number | null, status: string | null }
 TodoItemOut { asked_kinds?: list[string], category: string, classroom_status: string | null, course_key: string, course_name: string | null, done: boolean, done_source: string | null, due_date: string | null, due_raw: string | null, grade: TodoGradeOut | null, id: string, item_type: string, late_credit?: LateCreditOut | null, late_exception?: LateExceptionOut | null, link: string | null, marked_by: string | null, points_possible?: number | null, suggestion: SuggestionOut | null, teacher_emails: list[string], teacher_name: string | null, title: string }
 TodoOut { current_marking_period: ChildMarkingPeriodOut | null, done: list[TodoItemOut], due: list[TodoItemOut], missing: list[TodoItemOut], next_action: TodoItemOut | null, no_due_date: list[TodoItemOut], progress: ProgressOut }
+TokenIn { code: string, verifier: string }
+TokenOut { key: string, site: string }
 TokenResponse { access_token: string, token_type?: string }
 TransportationContactOut { email: string | null, name: string, title?: string | null }
 UnroutedAccountOut { account_index: integer | null, captures: integer, email: string | null, name: string | null, other_student: boolean }

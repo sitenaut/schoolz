@@ -74,6 +74,7 @@ const ApproveSecretRequestPage = lazyPage(() => import("./pages/ApproveSecretReq
 const PrivacyPage = lazyPage(() => import("./pages/PrivacyPage").then((m) => m.PrivacyPage));
 const BackpackCapturePrivacyPage = lazyPage(() => import("./pages/BackpackCapturePrivacyPage").then((m) => m.BackpackCapturePrivacyPage));
 const ConnectBackpackPage = lazyPage(() => import("./pages/ConnectBackpackPage").then((m) => m.ConnectBackpackPage));
+const ContinueToSitePage = lazyPage(() => import("./pages/ContinueToSitePage").then((m) => m.ContinueToSitePage));
 const ContactPage = lazyPage(() => import("./pages/ContactPage").then((m) => m.ContactPage));
 const ChCommsPage = lazyPage(() => import("./pages/ChCommsPage").then((m) => m.ChCommsPage));
 const SurveyPage = lazyPage(() => import("./pages/SurveyPage").then((m) => m.SurveyPage));
@@ -269,6 +270,7 @@ export function Routed() {
         <Route path="/backpack-capture/privacy" element={<BackpackCapturePrivacyPage />} />
         {/* Opened by Backpack Capture's "Connect to schoolz"; signs in first if needed. */}
         <Route path="/connect" element={<ConnectBackpackPage />} />
+        <Route path="/continue" element={<ContinueToSitePage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/upload" element={<UploadPage />} />
         <Route path="/contact/submit" element={<LegacySubmitRedirect />} />

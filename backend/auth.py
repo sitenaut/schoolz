@@ -19,10 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import observability
 from database import SessionLocal, get_db
-from models import ApiKey, CaptureDevice, FamilyConnection, RolePermission, User, UserRole
+from models import ApiKey, CaptureDevice, FamilyConnection, RolePermission, SiteSession, User, UserRole
 from permissions import PERMISSION_KEYS, expand
 from request_context import CodedHTTPException
 from services import audit
+from sites import SITES
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,11 @@ FAMILY_KEY_ROUTES = frozenset(
     }
 )
 
+# A person's sign-in to another of our sites (models.SiteSession, handed over
+# in routers/site_sessions.py): acts as them, but only on the routes that site
+# lists in sites.SITES.
+SITE_KEY_PREFIX = "szs_"
+
 # An admin key (szk_) is narrowed to the admin permissions ticked on it, and
 # none of those is the personal layer: whoever holds a key must not read its
 # creator's children, invite someone to them, or delete the account. So, like
@@ -110,11 +116,12 @@ def prewarm_supabase_jwks() -> None:
     global _jwks_client
     if AUTH_MODE != "supabase" or not SUPABASE_URL:
         return
-    _jwks_client = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
+    client = _jwks_client = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
     try:
-        _jwks_client.get_signing_keys()
+        client.get_signing_keys()
     except Exception:
-        pass  # best-effort warmup; verification will retry lazily per-request
+        # Best-effort warmup: verification fetches the keys itself.
+        logger.warning("supabase_jwks_prewarm_failed", exc_info=True)
 
 
 def mask_email(email: str | None) -> str | None:
@@ -211,12 +218,13 @@ def _decode_local_token(token: str) -> str:
 
 async def _verify_supabase_token(token: str) -> dict:
     global _jwks_client
-    if _jwks_client is None:
-        _jwks_client = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
+    client = _jwks_client
+    if client is None:
+        client = _jwks_client = PyJWKClient(f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json")
     try:
         # A cache miss fetches the key set over HTTP, synchronously (PyJWKClient
         # keeps it five minutes): off the event loop, or every request waits.
-        signing_key = await anyio.to_thread.run_sync(_jwks_client.get_signing_key_from_jwt, token)
+        signing_key = await anyio.to_thread.run_sync(client.get_signing_key_from_jwt, token)
     except jwt.PyJWKClientConnectionError:
         # The key set is unreachable: ask Supabase directly.
         return await _supabase_user(token)
@@ -360,7 +368,7 @@ async def _authenticate_capture_key(request: Request, db: AsyncSession, token: s
         await db.execute(select(CaptureDevice).where(CaptureDevice.key_hash == hash_api_key(token)))
     ).scalar_one_or_none()
     user = await db.get(User, device.user_id) if device else None
-    if user is None:
+    if device is None or user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This computer isn't connected to schoolz any more")
     now = datetime.now(UTC)
     if device.last_used_at is None or now - device.last_used_at > _API_KEY_TOUCH_INTERVAL:
@@ -387,7 +395,7 @@ async def _authenticate_family_key(request: Request, db: AsyncSession, token: st
         await db.execute(select(FamilyConnection).where(FamilyConnection.key_hash == hash_api_key(token)))
     ).scalar_one_or_none()
     user = await db.get(User, connection.user_id) if connection else None
-    if user is None:
+    if connection is None or user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This app isn't connected to schoolz any more")
     now = datetime.now(UTC)
     if connection.last_used_at is None or now - connection.last_used_at > _API_KEY_TOUCH_INTERVAL:
@@ -395,6 +403,38 @@ async def _authenticate_family_key(request: Request, db: AsyncSession, token: st
         await db.commit()
     request.state.family_connection_id = connection.id
     # A key, like a capture key: never a super admin, no admin permissions.
+    request.state.api_key_scope = frozenset()
+    return user
+
+
+def generate_site_key() -> tuple[str, str, str]:
+    """(plaintext, display prefix, sha256 hex), like generate_api_key."""
+    plaintext = SITE_KEY_PREFIX + secrets.token_urlsafe(32)
+    return plaintext, plaintext[:12], hash_api_key(plaintext)
+
+
+async def _authenticate_site_key(request: Request, db: AsyncSession, token: str) -> User:
+    route = (request.method, getattr(request.scope.get("route"), "path", None))
+    if not any(route in site.routes for site in SITES.values()):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Open schoolz to do this")
+    session = (
+        await db.execute(select(SiteSession).where(SiteSession.key_hash == hash_api_key(token)))
+    ).scalar_one_or_none()
+    now = datetime.now(UTC)
+    site = SITES.get(session.site) if session else None
+    user = await db.get(User, session.user_id) if session else None
+    if session is None or site is None or user is None or session.expires_at <= now:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Signed out. Sign in again")
+    if route not in site.routes:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Open schoolz to do this")
+    if now - session.last_used_at > _API_KEY_TOUCH_INTERVAL:
+        session.last_used_at = now
+        session.expires_at = now + site.idle
+        await db.commit()
+    request.state.site_session_id = session.id
+    # A key wherever admin power is decided: never a super admin, no admin
+    # permissions. Its owner's own things are what it's for, so the routes
+    # that refuse keys ask is_machine_key instead.
     request.state.api_key_scope = frozenset()
     return user
 
@@ -427,6 +467,11 @@ def is_api_key_request(request: Request) -> bool:
     return getattr(request.state, "api_key_scope", None) is not None
 
 
+def is_machine_key(request: Request) -> bool:
+    """A key held by a program, not a person's sign-in to one of our sites."""
+    return is_api_key_request(request) and getattr(request.state, "site_session_id", None) is None
+
+
 async def get_current_user(
     request: Request,
     token: str | None = Depends(oauth2_scheme),
@@ -443,6 +488,8 @@ async def get_current_user(
         user = await _authenticate_capture_key(request, db, token)
     elif token.startswith(FAMILY_KEY_PREFIX):
         user = await _authenticate_family_key(request, db, token)
+    elif token.startswith(SITE_KEY_PREFIX):
+        user = await _authenticate_site_key(request, db, token)
     elif AUTH_MODE == "supabase":
         claims = await _verify_supabase_token(token)
         user = await _get_or_create_supabase_user(db, claims)

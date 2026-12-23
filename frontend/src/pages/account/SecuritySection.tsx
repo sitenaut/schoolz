@@ -4,6 +4,7 @@ import { IS_SUPABASE_AUTH } from "../../authConfig";
 import { IconAlert, IconLock, IconLogout, IconShield } from "../../components/icons";
 import { Badge } from "../../components/ui/Badge";
 import { ConnectedComputersCard } from "../../components/ConnectedComputersCard";
+import { SiteSessionsCard } from "../../components/SiteSessionsCard";
 import { TwoStepCard } from "../../components/TwoStepCard";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { Field } from "../../components/ui/Field";
@@ -41,12 +42,13 @@ export function SecuritySection() {
     setPwError(null);
     setPwDone(false);
     try {
-      await changePassword(current, next);
+      const sitesEnded = await changePassword(current, next);
       setCurrent("");
       setNext("");
       setConfirm("");
       setPwDone(true);
-      toast({ title: "Password updated", tone: "ok" });
+      if (sitesEnded) toast({ title: "Password updated", tone: "ok" });
+      else toast({ title: "Password updated", description: "You may still be signed in to our other sites. Sign them out below.", tone: "bad" });
     } catch (err) {
       setPwError(err instanceof Error ? err.message : "Could not change password");
     } finally {
@@ -133,6 +135,8 @@ export function SecuritySection() {
           </button>
         </div>
       </SectionCard>
+
+      <SiteSessionsCard />
 
       <ConnectedComputersCard />
 

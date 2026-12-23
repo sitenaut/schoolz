@@ -26,6 +26,7 @@ from models import (
     School,
     SchoolEmailMessage,
     ServicesProfile,
+    SiteSession,
     SmoreNewsletter,
     Student,
     StudentAccountInvite,
@@ -184,6 +185,8 @@ async def change_password(payload: ChangePasswordRequest, user: User = Depends(g
     user.password_hash = await hash_password_async(payload.new_password)
     user.password_reset_token = None
     user.password_reset_expires_at = None
+    # In prod the browser asks for this itself (frontend lib/account.ts).
+    await db.execute(delete(SiteSession).where(SiteSession.user_id == user.id))
     await db.commit()
 
 
@@ -219,6 +222,8 @@ async def reset_password(payload: ResetPasswordRequest, db: AsyncSession = Depen
     user.password_hash = await hash_password_async(payload.new_password)
     user.password_reset_token = None
     user.password_reset_expires_at = None
+    # In prod the browser asks for this itself (frontend lib/account.ts).
+    await db.execute(delete(SiteSession).where(SiteSession.user_id == user.id))
     await db.commit()
     return TokenResponse(access_token=create_local_token(user.id))
 

@@ -46,6 +46,11 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/admin/family-connections/requests/{user_code}/deny"): "family_connection.deny",
     ("DELETE", "/admin/family-connections/{connection_id}"): "family_connection.revoke",
     ("POST", "/family-connections/self/revoke"): "family_connection.revoke_self",
+    # Signing in to our other sites
+    ("POST", "/site-sessions/authorize"): "site_session.authorize",
+    ("POST", "/site-sessions/self/revoke"): "site_session.revoke_self",
+    ("DELETE", "/site-sessions"): "site_session.revoke_all",
+    ("DELETE", "/site-sessions/{session_id}"): "site_session.revoke",
     ("POST", "/admin/api-keys"): "api_key.create",
     ("PATCH", "/admin/api-keys/{key_id}"): "api_key.update",
     ("DELETE", "/admin/api-keys/{key_id}"): "api_key.revoke",
@@ -226,6 +231,8 @@ class AuditMiddleware:
             if state.get("capture_device_id")
             else "family_key"
             if state.get("family_connection_id")
+            else "site_key"
+            if state.get("site_session_id")
             else "session"
         )
         base = {

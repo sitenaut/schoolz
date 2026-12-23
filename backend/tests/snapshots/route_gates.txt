@@ -258,6 +258,13 @@ POST   /seasonal-guides  perm:seasonal.manage
 GET    /seasonal-guides/all  perm:seasonal.manage
 DELETE /seasonal-guides/{guide_id}  perm:seasonal.manage
 PATCH  /seasonal-guides/{guide_id}  perm:seasonal.manage
+DELETE /site-sessions  login
+GET    /site-sessions  login
+POST   /site-sessions/authorize  login
+GET    /site-sessions/self  login
+POST   /site-sessions/self/revoke  login
+POST   /site-sessions/token  public
+DELETE /site-sessions/{session_id}  login
 GET    /sitemap.xml  public
 GET    /smore-newsletters  optional
 POST   /smore-newsletters  perm:newsletters.manage
