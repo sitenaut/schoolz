@@ -40,12 +40,23 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+class NotCacheable(Exception):
+    """Raised by a computation that has its answer (`value`) but one that must
+    not be held, such as a 404. It reaches everyone waiting, and whatever was
+    held under that key goes: it is no longer true."""
+
+    def __init__(self, value: Any):
+        super().__init__("not cacheable")
+        self.value = value
+
+
 class SingleFlightTTLCache:
     def __init__(
         self,
         ttl_s: float,
         name: str = "unnamed",
         stale_s: float = 3600,
+        error_stale_s: float | None = None,
         max_total_bytes: int = 40 * 1024 * 1024,
         max_entry_bytes: int = 3 * 1024 * 1024,
         clock: Callable[[], float] = time.monotonic,
@@ -55,6 +66,9 @@ class SingleFlightTTLCache:
         self.ttl_s = ttl_s
         self._warned_too_big = False
         self.stale_s = stale_s
+        # How long past its expiry an entry may still stand in for a failed
+        # computation. None: for as long as it is held.
+        self.error_stale_s = error_stale_s
         self.max_total_bytes = max_total_bytes
         self.max_entry_bytes = max_entry_bytes
         self._clock = clock
@@ -96,7 +110,11 @@ class SingleFlightTTLCache:
             self._total_bytes -= self._sizes.pop(key)
 
     async def _run(self, key: Hashable, compute: Callable[[], Awaitable[Any]]) -> Any:
-        body = await compute()
+        try:
+            body = await compute()
+        except NotCacheable:
+            self._drop(key)
+            raise
         self._store(key, body)  # once, here - not once per waiter
         return body
 
@@ -119,10 +137,12 @@ class SingleFlightTTLCache:
             # Shielded so one caller disconnecting doesn't cancel the
             # computation every other waiter is sharing.
             return await asyncio.shield(task)
+        except NotCacheable:
+            raise
         except Exception:
             # An expired entry is kept until replaced precisely for this:
             # slightly old public data beats an error page.
-            if entry is not None:
+            if entry is not None and (self.error_stale_s is None or entry[0] + self.error_stale_s > now):
                 logger.warning("response_cache_failed_serving_stale")
                 return entry[1]
             raise
@@ -130,5 +150,5 @@ class SingleFlightTTLCache:
     def _finished(self, key: Hashable, task: asyncio.Task) -> None:
         self._inflight.pop(key, None)
         # A refresh nobody waited for fails silently otherwise.
-        if not task.cancelled() and task.exception() is not None:
+        if not task.cancelled() and task.exception() is not None and not isinstance(task.exception(), NotCacheable):
             logger.warning("response_cache_refresh_failed", exc_info=task.exception())

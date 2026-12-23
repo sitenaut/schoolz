@@ -1965,6 +1965,78 @@
       "interval": "5m",
       "rules": [
         {
+          "uid": "schoolz-traffic-spike",
+          "title": "schoolz: far more traffic than usual",
+          "condition": "C",
+          "for": "5m",
+          "labels": {
+            "app": "schoolz",
+            "tier": "info",
+            "kind": "cause",
+            "component": "api",
+            "severity": "info"
+          },
+          "annotations": {
+            "summary": "{{ printf \"%.0f\" $values.B.Value }} {{ $labels.traffic }} requests in 30 minutes, far above normal",
+            "description": "\"visitor\" is a real rush (a post, a flyer) or a crawler we don't recognise yet; \"automated\" is one we do. A school page is about 12 requests. If it is hurting anyone, the availability or latency SLO has its own alert.",
+            "runbook_url": "${RUNBOOK_URL}#schoolz-traffic-spike",
+            "dashboard_url": "${GRAFANA_URL}/d/schoolz-api"
+          },
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "orgId": 1,
+          "folderUID": "schoolz",
+          "ruleGroup": "schoolz-info",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 1800,
+                "to": 0
+              },
+              "datasourceUid": "${DS_METRICS}",
+              "model": {
+                "refId": "A",
+                "expr": "(sum by (traffic) (increase(schoolz_http_interactive_get_duration_seconds_count{service_namespace=\"schoolz\", service_name=\"schoolz-api\", traffic=\"visitor\"}[30m])) > 1000) or (sum by (traffic) (increase(schoolz_http_interactive_get_duration_seconds_count{service_namespace=\"schoolz\", service_name=\"schoolz-api\", traffic=\"automated\"}[30m])) > 5000)",
+                "instant": true,
+                "editorMode": "code"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "reducer": "last",
+                "expression": "A",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
           "uid": "schoolz-route-5xx",
           "title": "schoolz: a route is returning 5xx",
           "condition": "C",

@@ -22,12 +22,14 @@ setup_logging()
 if os.getenv("ANTHROPIC_API_KEY_INTERACTIVE"):
     os.environ["ANTHROPIC_API_KEY"] = os.environ["ANTHROPIC_API_KEY_INTERACTIVE"]
 
+import anonymous_rate_limit  # noqa: E402
 import database  # noqa: E402
 import import_size_limit  # noqa: E402
 import models  # noqa: F401,E402  (register tables with Base.metadata)
 import observability  # noqa: E402
 import request_context  # noqa: E402
 import scheduler.jobs  # noqa: F401,E402  (populate the job registry in this process too - needed for run-now)
+import school_page_cache  # noqa: E402
 import security_headers  # noqa: E402
 import telemetry  # noqa: E402
 from auth import check_deployed_auth_mode, is_deployed, prewarm_supabase_jwks, seed_admin  # noqa: E402
@@ -142,9 +144,18 @@ app = FastAPI(
 )
 FastAPIInstrumentor.instrument_app(app, excluded_urls="/health$,/ready$")
 
-# Added first, so it sits inside CORS (a browser can read the 413) and still
+# Set by the frontend on every API call a page makes while it is being
+# rendered for a crawler, or loaded by one (frontend/src/api.ts).
+AUTOMATED_HEADER = "X-Schoolz-Automated"
+
+# Innermost: a stored answer still gets this request's own CORS headers, log
+# line and count against the request limit.
+app.add_middleware(school_page_cache.SchoolPageCacheMiddleware, automated_header=AUTOMATED_HEADER)
+# Before the rest, so it sits inside CORS (a browser can read the 413) and still
 # answers before routing reads the body (import_size_limit.py says why).
 app.add_middleware(import_size_limit.ImportSizeLimitMiddleware)
+# Inside CORS too, so a browser can read the 429 and preflights aren't counted.
+app.add_middleware(anonymous_rate_limit.AnonymousRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in (os.getenv("PUBLIC_WEB_URL"),) if o] + _DEFAULT_ALLOWED_ORIGINS,
@@ -183,9 +194,6 @@ def _loggable_path(request: Request) -> str:
     return path
 
 
-# Set by the frontend on every API call a page makes while it is being
-# rendered for a crawler, or loaded by one (frontend/src/api.ts).
-AUTOMATED_HEADER = "X-Schoolz-Automated"
 # The routes scripts/build_grafana_alerts.py:INTERACTIVE leaves out of the
 # latency SLO, slow by design. Keep the two in step.
 _NOT_INTERACTIVE = re.compile(r"^(/prerender|/health|(/chat|/admin|/scraper|/scheduled-jobs).*)$")
@@ -359,8 +367,8 @@ app.include_router(data_audit_router.public_router)
 
 from mcp_server import build_mcp_server  # noqa: E402
 
-_mcp = build_mcp_server(app)
-app.mount("/mcp", _mcp.streamable_http_app())
+_built_mcp = _mcp = build_mcp_server(app)
+app.mount("/mcp", _built_mcp.streamable_http_app())
 # The chat router (routers/chat.py) reads this at request time rather than
 # importing _mcp directly - chat_router is imported, and its router
 # included, before _mcp exists (routers are wired up before the MCP server
