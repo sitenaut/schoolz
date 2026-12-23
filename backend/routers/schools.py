@@ -28,7 +28,7 @@ from models import (
 )
 from routers.smore_newsletters import _to_outs as _newsletters_to_outs
 from routers.smore_newsletters import target_id
-from scheduler.cron import public_scan_cron
+from scheduler.cron import public_scan_cron, spread_daily_cron
 from scheduler.job_names import school_job_name
 from schemas import (
     DistrictTransportationOut,
@@ -175,7 +175,7 @@ async def _ensure_athletics_calendar_job(db: AsyncSession, school: School, user:
         owner_user_id=user.id,
         kind="athletics_calendar.scan",
         name=await school_job_name(db, "Athletics calendar scan", school),
-        cron_expr=public_scan_cron("athletics_calendar.scan", school.id),
+        cron_expr=(spread_daily_cron if host_from_athletics_url(url) else public_scan_cron)("athletics_calendar.scan", school.id),
         params={"school_id": school.id},
         enabled=True,
     )
@@ -688,9 +688,9 @@ async def get_school_budget(school: School = Depends(resolve_school), db: AsyncS
     if not school.district_id or school.school_type not in DISTRICT_SCHOOL_TYPES:
         return None
     budget = await latest_budget(db, school.district_id)
-    if not budget:
-        return None
     district = await db.get(District, school.district_id)
+    if not budget or not district:
+        return None
     state_district = await db.get(StateDistrict, budget.state_district_id) if budget.state_district_id else None
     return SchoolBudgetOut(
         district_name=district.name,

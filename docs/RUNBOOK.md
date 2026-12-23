@@ -222,6 +222,20 @@ This specific job's last two runs both errored. `/admin` → Jobs → Runs has t
 stage and traceback. One failure is a flaky site; two is a changed layout, a
 dead URL, or a source that now blocks us.
 
+A site refusing us (`source_blocked`) is left to the next alert.
+
+### schoolz-source-blocked
+A site is refusing a kind of scan: its last two runs were both `source_blocked`.
+One alert per kind, with how many jobs; `/admin` -> Jobs has which. Pages keep
+showing what was stored, so the cost is stale information, not a gap.
+
+Read the site's robots.txt first, and count what we ask of it: too many requests,
+too fast, is the usual reason, and asking for less is the fix
+(`services/digitalsports.py` waits out the vendor's `Crawl-delay` and stays away
+for a day after a refusal). If it still refuses, ask the site's owner for
+permission or link to it instead. Never answer a refusal with another address or a
+browser's user agent.
+
 ### schoolz-memory-high
 A process is within 15% of its machine's memory. For the scheduler the next
 event is an OOM kill that abandons the running scan. Find what's running

@@ -517,7 +517,7 @@ def rules() -> list:
             "schoolz-job-failing", "schoolz: a scan has failed twice in a row",
             "SELECT j.kind, j.name AS job, COALESCE(j.last_error_code, 'unknown') AS error_code, 1 AS value\n"
             "FROM scheduled_jobs j\n"
-            "WHERE j.enabled AND (\n"
+            "WHERE j.enabled AND j.last_error_code IS DISTINCT FROM 'source_blocked' AND (\n"
             "  SELECT count(*) FROM (\n"
             "    SELECT r.status FROM job_runs r\n"
             "    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n"
@@ -528,6 +528,27 @@ def rules() -> list:
             summary="{{ $labels.job }} failed twice in a row ({{ $labels.error_code }})",
             description="One failure is usually a flaky site; two in a row is real. The Runs tab in "
                         "/admin has the stage and traceback for this job.",
+            dashboard="schoolz-scans",
+        ),
+        sql(
+            "schoolz-source-blocked", "schoolz: a source is refusing our scans",
+            # One alert per kind of scan however many schools it covers: 58
+            # schools read one vendor, and its refusal was 58 alerts, twice a day.
+            # Errors and warnings both, so it doesn't matter how a scan reports it.
+            "SELECT j.kind, count(*) AS value\n"
+            "FROM scheduled_jobs j\n"
+            "WHERE j.enabled AND (\n"
+            "  SELECT count(*) FROM (\n"
+            "    SELECT r.error_code FROM job_runs r\n"
+            "    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n"
+            "    ORDER BY r.started_at DESC LIMIT 2\n"
+            "  ) last2 WHERE last2.error_code = 'source_blocked'\n"
+            ") = 2\n"
+            "GROUP BY j.kind", 0,
+            tier="ticket", kind="symptom", component="scans", for_="0m",
+            summary="{{ printf \"%.0f\" $values.B.Value }} {{ $labels.kind }} job(s) refused twice in a row",
+            description="The site answered 403 or a bot wall. What we stored stays up and goes stale. "
+                        "Ask it for less or ask its owner; don't disguise the request.",
             dashboard="schoolz-scans",
         ),
 
