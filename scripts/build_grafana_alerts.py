@@ -285,12 +285,10 @@ HTTP = "http_server_request_duration_seconds"
 VISITOR_GET = "schoolz_http_interactive_get_duration_seconds"
 VISITORS = sel(API, 'traffic="visitor"')
 AUTOMATED = sel(API, 'traffic="automated"')
-# GETs in 30 minutes, all API machines, far above anything normal. Worked out
-# from the request log of Dec 21-23 2026, where GETs are about 40% of the lines
-# (the rest are preflights and page counts). Visitors: about 150 in the busiest
-# ordinary half hour, 1,400 in the unnamed crawler's first hour and 9,000 at its
-# height. Crawlers and rendered pages: about 2,000 during the nightly warm-up,
-# the most we do to ourselves.
+# GETs in 30 minutes, all API machines, far above anything normal. Read from this
+# metric for Dec 9-23 2026. Visitors: 319 in the busiest ordinary half hour,
+# 12,558 at the height of the unnamed crawler. Crawlers and rendered pages: the
+# nightly warm-up alone makes 5,600-8,000, so that half is quiet while it runs.
 TRAFFIC_SPIKE = {"visitor": 1000, "automated": 5000}
 
 # Shared with build_grafana_slos.py, which turns the same list into SLO
@@ -539,13 +537,14 @@ def rules() -> list:
             # Each half only returns a series past its own limit, so quiet is
             # "no data", which is OK, and the value is the request count.
             f"(sum by (traffic) (increase({VISITOR_GET}_count{VISITORS}[30m])) > {TRAFFIC_SPIKE['visitor']})"
-            f" or (sum by (traffic) (increase({VISITOR_GET}_count{AUTOMATED}[30m])) > {TRAFFIC_SPIKE['automated']})",
+            f" or (sum by (traffic) (increase({VISITOR_GET}_count{AUTOMATED}[30m])) > {TRAFFIC_SPIKE['automated']}"
+            f" unless on () max(max_over_time(schoolz_job_in_flight{sel(WARM_UP)}[30m])) > 0)",
             0, range_s=1800,
             tier="info", kind="cause", component="api", for_="5m",
             summary="{{ printf \"%.0f\" $values.B.Value }} {{ $labels.traffic }} requests in 30 minutes, far above normal",
             description="\"visitor\" is a real rush (a post, a flyer) or a crawler we don't recognise yet; "
-                        "\"automated\" is one we do. A school page is about 12 requests. If it is hurting "
-                        "anyone, the availability or latency SLO has its own alert.",
+                        "\"automated\" is one we do (not watched during the nightly prerender warm-up). A school "
+                        "page is about 12 requests. If it is hurting anyone, the availability or latency SLO has its own alert.",
             dashboard="schoolz-api",
         ),
         prom(
