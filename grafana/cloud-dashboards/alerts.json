@@ -2882,7 +2882,80 @@
               "datasourceUid": "${DS_SQL}",
               "model": {
                 "refId": "A",
-                "rawSql": "SELECT j.kind, j.name AS job, COALESCE(j.last_error_code, 'unknown') AS error_code, 1 AS value\nFROM scheduled_jobs j\nWHERE j.enabled AND (\n  SELECT count(*) FROM (\n    SELECT r.status FROM job_runs r\n    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n    ORDER BY r.started_at DESC LIMIT 2\n  ) last2 WHERE last2.status = 'error'\n) = 2",
+                "rawSql": "SELECT j.kind, j.name AS job, COALESCE(j.last_error_code, 'unknown') AS error_code, 1 AS value\nFROM scheduled_jobs j\nWHERE j.enabled AND j.last_error_code IS DISTINCT FROM 'source_blocked' AND (\n  SELECT count(*) FROM (\n    SELECT r.status FROM job_runs r\n    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n    ORDER BY r.started_at DESC LIMIT 2\n  ) last2 WHERE last2.status = 'error'\n) = 2",
+                "rawQuery": true,
+                "format": "table",
+                "editorMode": "code"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "reducer": "last",
+                "expression": "A",
+                "settings": {
+                  "mode": "dropNN"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "schoolz-source-blocked",
+          "title": "schoolz: a source is refusing our scans",
+          "condition": "C",
+          "for": "0m",
+          "labels": {
+            "app": "schoolz",
+            "tier": "ticket",
+            "kind": "symptom",
+            "component": "scans",
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "{{ printf \"%.0f\" $values.B.Value }} {{ $labels.kind }} job(s) refused twice in a row",
+            "description": "The site answered 403 or a bot wall. What we stored stays up and goes stale. Ask it for less or ask its owner; don't disguise the request.",
+            "runbook_url": "${RUNBOOK_URL}#schoolz-source-blocked",
+            "dashboard_url": "${GRAFANA_URL}/d/schoolz-scans"
+          },
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "orgId": 1,
+          "folderUID": "schoolz",
+          "ruleGroup": "schoolz-sql",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "${DS_SQL}",
+              "model": {
+                "refId": "A",
+                "rawSql": "SELECT j.kind, count(*) AS value\nFROM scheduled_jobs j\nWHERE j.enabled AND (\n  SELECT count(*) FROM (\n    SELECT r.error_code FROM job_runs r\n    WHERE r.job_id = j.id AND r.status NOT IN ('skipped', 'running')\n    ORDER BY r.started_at DESC LIMIT 2\n  ) last2 WHERE last2.error_code = 'source_blocked'\n) = 2\nGROUP BY j.kind",
                 "rawQuery": true,
                 "format": "table",
                 "editorMode": "code"

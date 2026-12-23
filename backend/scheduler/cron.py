@@ -62,6 +62,7 @@ DAILY_KINDS = frozenset({
 # change has no 2:xx and the November one repeats 1:xx.
 _WEEKLY_HOURS = (0, 3, 4, 5, 22, 23)
 _DAILY_HOURS = (3, 4, 5)
+_ANY_HOUR = (0, *range(3, 24))
 
 
 # Smore stays weekly on Monday morning by explicit instruction, but all of
@@ -96,6 +97,13 @@ def public_scan_cron(kind: str, target_id: str) -> str:
     if kind in DAILY_KINDS:
         return f"{minute} {_DAILY_HOURS[(h // 60) % len(_DAILY_HOURS)]} * * *"
     return f"{minute} */12 * * *"
+
+
+def spread_daily_cron(kind: str, target_id: str) -> str:
+    """Once a day at any hour but 1-2 AM, for a source that asks us to go
+    slowly: its scans wait on each other, so they can't share one hour."""
+    h = int(hashlib.sha256(f"{kind}:{target_id}".encode()).hexdigest(), 16)
+    return f"{h % 60} {_ANY_HOUR[(h // 60) % len(_ANY_HOUR)]} * * *"
 
 
 def cron_problem(cron_expr: str) -> str | None:

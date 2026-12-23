@@ -1,7 +1,10 @@
+import hashlib
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
+from typing import cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, delete, false, or_, select
+from sqlalchemy import CursorResult, and_, delete, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import School, SchoolContentItem
@@ -22,6 +25,12 @@ _ET = ZoneInfo("America/New_York")
 # fetching a year's worth of empty months.
 _WINDOW_PAST_DAYS = 30
 _WINDOW_FUTURE_DAYS = 180
+
+# DigitalSports takes a request per week of games, 10 seconds apart (31 for the
+# whole window). A reschedule matters for the games coming up, so those are read
+# on every run and the rest of the season once a week.
+_DS_NEAR_PAST_DAYS = 3
+_DS_NEAR_FUTURE_DAYS = 21
 
 
 # Games are hidden from the general calendar (dozens a week). A school's own
@@ -48,7 +57,7 @@ def _placement(event: dict, school: School) -> dict:
 
 
 async def _store_listed(
-    db: AsyncSession, school: School, sources: tuple[str, ...], events: list[dict], start: date, end: date, retire: tuple[str, ...] = ()
+    db: AsyncSession, school: School, sources: tuple[str, ...], events: list[dict], start: date, end: date, retire: tuple[str, ...] = (), unread: Sequence[date] = ()
 ) -> tuple[int, int, int, int]:
     """Stores a feed that lists every game in the window, each event carrying
     its `source` (one of `sources`): (created, updated, removed, retired). A
@@ -57,15 +66,26 @@ async def _store_listed(
     listed are removed rather than left on the calendar. A row whose event moved
     between `sources` (a school switched to showing its GoBound events) keeps
     its id. `retire` names the sources this one replaces at the school: their
-    games in the window would show twice."""
+    games in the window would show twice. `unread` is the Mondays of weeks the
+    feed couldn't be read for: nothing listed there says nothing, so their rows
+    stay."""
     uids = {e["external_uid"] for e in events}
     in_window = (
         SchoolContentItem.school_id == school.id,
         SchoolContentItem.start_date >= datetime.combine(start, time.min, _ET),
         SchoolContentItem.start_date <= datetime.combine(end, time.max, _ET),
     )
-    removed = (await db.execute(delete(SchoolContentItem).where(*in_window, SchoolContentItem.source.in_(sources), SchoolContentItem.external_uid.not_in(uids)))).rowcount
-    retired = (await db.execute(delete(SchoolContentItem).where(*in_window, SchoolContentItem.source.in_(retire)))).rowcount if retire else 0
+    in_read_weeks = [
+        or_(
+            SchoolContentItem.start_date < datetime.combine(monday, time.min, _ET),
+            SchoolContentItem.start_date >= datetime.combine(monday + timedelta(days=7), time.min, _ET),
+        )
+        for monday in unread
+    ]
+    unlisted = delete(SchoolContentItem).where(*in_window, *in_read_weeks, SchoolContentItem.source.in_(sources), SchoolContentItem.external_uid.not_in(uids))
+    removed = cast(CursorResult, await db.execute(unlisted)).rowcount
+    replaced = delete(SchoolContentItem).where(*in_window, SchoolContentItem.source.in_(retire))
+    retired = cast(CursorResult, await db.execute(replaced)).rowcount if retire else 0
     existing = {
         row.external_uid: row
         for row in (
@@ -103,18 +123,41 @@ async def _siblings(db: AsyncSession, school: School) -> list[School]:
     return list((await db.execute(select(School).where(School.district_id == school.district_id, School.id != school.id))).scalars().all())
 
 
-async def _run_digitalsports(db: AsyncSession, school: School, host: str, start: date, end: date) -> str | None:
-    events = await digitalsports.fetch_events(host, start, end)
+async def _digitalsports_window(db: AsyncSession, school: School, host: str, start: date, end: date, today: date) -> tuple[date, date]:
+    """The whole window once a week (each site on its own day) and on a school's
+    first scan; otherwise the games coming up."""
+    if int(hashlib.sha256(host.encode()).hexdigest(), 16) % 7 == today.weekday():
+        return start, end
+    stored = select(SchoolContentItem.id).where(SchoolContentItem.school_id == school.id, SchoolContentItem.source == digitalsports.SOURCE).limit(1)
+    if (await db.execute(stored)).first() is None:
+        return start, end
+    return today - timedelta(days=_DS_NEAR_PAST_DAYS), today + timedelta(days=_DS_NEAR_FUTURE_DAYS)
+
+
+async def _run_digitalsports(db: AsyncSession, school: School, host: str, start: date, end: date, today: date) -> str | None:
+    season = (start, end)
+    start, end = await _digitalsports_window(db, school, host, start, end, today)
+    try:
+        events, unread = await digitalsports.fetch_events(host, start, end)
+    except digitalsports.Refused as exc:
+        # A warning, not an error: nothing here is broken and a retry is the
+        # wrong answer. The schoolz-source-blocked alert covers it, once.
+        return f"WARNING[source_blocked]: {exc}. Stored games are left as they were."
     # One site can list a high school and its middle school together (Robbinsville,
     # teams named "Soccer - Boys Middle School"). Only then is the team a split.
     if any(s.school_type in ("middle", "high") and digitalsports.host_from_athletics_url(s.athletics_url) == host for s in await _siblings(db, school)):
         events = [e for e in events if e["kind"] != "game" or is_middle_school_team(e) == (school.school_type == "middle")]
+    if not events and (start, end) != season:
+        # Ordinary over a school break. Nothing is removed: an empty page also
+        # looks like this after a redesign, which the weekly read reports.
+        return f"athletics calendar (digitalsports): no games listed {start} to {end}"
     if not events:
         return f"WARNING[no_digitalsports_events]: no games found on {host}.digitalsports.com for this school"
     for event in events:
         event["source"] = digitalsports.SOURCE
-    created, updated, removed, _ = await _store_listed(db, school, (digitalsports.SOURCE,), events, start, end)
-    return f"athletics calendar (digitalsports): {created} new, {updated} updated, {removed} removed, {len(events)} total"
+    created, updated, removed, _ = await _store_listed(db, school, (digitalsports.SOURCE,), events, start, end, unread=unread)
+    summary = f"athletics calendar (digitalsports): {created} new, {updated} updated, {removed} removed, {len(events)} total, {start} to {end}"
+    return f"{summary}, {len(unread)} week(s) could not be read" if unread else summary
 
 
 async def _run_gobound(db: AsyncSession, school: School, url: str, start: date, end: date) -> str | None:
@@ -150,7 +193,7 @@ async def _run_gobound(db: AsyncSession, school: School, url: str, start: date, 
     default_cron="0 */12 * * *",  # a public-source scan, same cadence as the other calendar scans
     description=(
         "Fetches a school's game schedule from ArbiterLive (School.athletics_url, when it's a /m/team/<id> page) or from a "
-        "<school>.digitalsports.com site (read week by week; source=digitalsports, same hidden-by-default treatment) or from a "
+        "<school>.digitalsports.com site (read week by week, slowly: the next three weeks daily, the season weekly; source=digitalsports, same hidden-by-default treatment) or from a "
         "GoBound calendar subscription link (gobound.com/<state>/schools/<slug>/calendar/ical/<token>, games plus the school's practices, "
         "rehearsals and other events, source=gobound; a conference's feed with the school's team names after '#', its games only) - "
         "every sport/level combined. Games are tagged source=arbiter_athletics and off by default in the general calendar "
@@ -171,18 +214,18 @@ async def run(db: AsyncSession, params: dict) -> str | None:
     entity_id = entity_id_from_athletics_url(school.athletics_url)
     ds_host = None if entity_id else digitalsports.host_from_athletics_url(school.athletics_url)
     gb_feed = None if entity_id or ds_host else gobound.feed_url(school.athletics_url)
-    if not entity_id and not ds_host and not gb_feed:
-        return "school's athletics_url isn't an ArbiterLive team page (/m/team/<id>), a digitalsports.com site or a GoBound calendar link - nothing to fetch"
 
-    today = date.today()
+    today = datetime.now(_ET).date()
     start, end = today - timedelta(days=_WINDOW_PAST_DAYS), today + timedelta(days=_WINDOW_FUTURE_DAYS)
     if ds_host:
-        return await _run_digitalsports(db, school, ds_host, start, end)
+        return await _run_digitalsports(db, school, ds_host, start, end, today)
     if gb_feed:
         # The link as stored, not gb_feed: a conference link's team names after
         # "#" pick the school's games (without them every school got the whole
         # conference's) and tell a middle school its high school's link.
-        return await _run_gobound(db, school, school.athletics_url, start, end)
+        return await _run_gobound(db, school, school.athletics_url or "", start, end)
+    if not entity_id:
+        return "school's athletics_url isn't an ArbiterLive team page (/m/team/<id>), a digitalsports.com site or a GoBound calendar link - nothing to fetch"
     events = await fetch_events(entity_id, start, end)
 
     # One district's teams can be split across Arbiter entities (Pennsauken's
@@ -195,15 +238,16 @@ async def run(db: AsyncSession, params: dict) -> str | None:
             for s in (await db.execute(select(School).where(School.district_id == school.district_id, School.id != school.id))).scalars().all()
             if entity_id_from_athletics_url(s.athletics_url)
         ]
+    high_entities = {entity for s in siblings if s.school_type == "high" and (entity := entity_id_from_athletics_url(s.athletics_url))}
     sibling_hs_events: list[dict] = []
     if school.school_type == "middle":
-        for hs_entity in {entity_id_from_athletics_url(s.athletics_url) for s in siblings if s.school_type == "high"} - {entity_id}:
+        for hs_entity in high_entities - {entity_id}:
             sibling_hs_events += [e for e in await fetch_events(hs_entity, start, end) if e.get("kind") != "event"]
     # Cancelled / postponed / rained-out games, from the school calendar page
     # (the feed above has no status). Sibling entities' games come with theirs.
     status_entities = {entity_id}
     if school.school_type == "middle":
-        status_entities |= {entity_id_from_athletics_url(s.athletics_url) for s in siblings if s.school_type == "high"}
+        status_entities |= high_entities
     statuses: dict[str, str] = {}
     for status_entity in status_entities:
         statuses.update(await fetch_statuses(status_entity, start, end))
