@@ -123,8 +123,8 @@ stays on schoolz, behind two-step sign-in.
 4. **No analytics on the whole site**, which replaces today's rule that
    Gradez is only entered by a page load.
 
-Proposed, not decided: family feed connections made before the move keep
-working, with no need to connect again.
+Family feed connections made before the move keep working, with no need to
+connect again.
 
 Limit: for someone who uses Google and is already signed in to it, confirming
 can be a single tap. It stops a stolen schoolz sign-in, not a person holding
@@ -247,8 +247,8 @@ that doesn't list it (generated from `tests/snapshots/route_gates.txt`, so a
 new route is covered by default), a code works once and only with its own
 verifier, and signing out of schoolz ends every site sign-in.
 
-Proposed for step 5: a family feed key still gets schoolwork from
-`GET /family/feed`, and a Backpack Capture key can still use `GET /students`,
+Step 5's tests also check that a family feed key still gets schoolwork from
+`GET /family/feed`, and that a Backpack Capture key can still use `GET /students`,
 `POST /bucket3/import` and `POST /students/{id}/bucket3/capture-status`. The
 iPhone version calls `GET /students` before every start, so losing it would
 stop phone updates.
@@ -265,4 +265,4 @@ Google Analytics property each for Campz and Eventz.
 4. **A Gradez sign-in** lasts 30 days.
 5. **The family feed** keeps carrying schoolwork after Gradez moves, and
    connecting an app to it asks for the same confirmation as connecting
-   Backpack Capture.
+   Backpack Capture. Apps already connected stay connected.
