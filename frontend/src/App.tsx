@@ -10,7 +10,7 @@ import { lazyPage, preloadWhenIdle } from "./lib/lazyPage";
 import { MySchoolsProvider } from "./lib/mySchools";
 import { IS_PRERENDER } from "./lib/prerenderReady";
 import { forgetDevice } from "./lib/localzFit";
-import { LOCALZ_LEFT, ON_SCHOOLZ, createSiteHistory } from "./lib/sites";
+import { LOCALZ_LEFT, ON_SCHOOLZ, createSiteHistory, followLinksToOtherSites } from "./lib/sites";
 import { ThemeProvider } from "./lib/theme";
 import { can, isStaff } from "./lib/permissions";
 import { MfaGate } from "./components/MfaGate";
@@ -362,6 +362,7 @@ function LegacySubmitRedirect() {
 const HISTORY = createSiteHistory();
 
 export default function App() {
+  useEffect(() => followLinksToOtherSites(), []);
   // "What am I eligible for?" answers remembered here before Localz moved:
   // its own "Forget this device" can't reach them from another address.
   useEffect(() => {

@@ -114,9 +114,28 @@ export function movedTo(address: string, sites: Sites = SITES): string | null {
 
 const isElsewhere = (href: string) => /^https?:/.test(href);
 
+/** Whether an app path is a page on another of our sites. */
+export function isOnAnotherSite(path: string): boolean {
+  return isElsewhere(hrefFor(path));
+}
+
+/** Leaves a plain tap on a link to another of our sites to the browser. The
+ * router would otherwise take it, and refuse: its navigate() throws for any
+ * address on another host. Listens ahead of React, which listens on #root. */
+export function followLinksToOtherSites(win: Window = window, sites: Sites = SITES): () => void {
+  const onClick = (event: MouseEvent) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (link && link.origin !== win.location.origin && Object.values(sites.origin).includes(link.origin)) event.stopPropagation();
+  };
+  win.addEventListener("click", onClick, true);
+  return () => win.removeEventListener("click", onClick, true);
+}
+
 /** The browser's address bar as the router sees it: app paths in and out,
  * with this site's addresses on the other side. Going to a page on another
- * site is a page load. */
+ * site is a page load: by a link (followLinksToOtherSites) or a plain
+ * window.location with hrefFor, never by navigate(), which throws. */
 export function createSiteHistory(win: Window = window, sites: Sites = SITES, leave = (href: string, replace: boolean) => (replace ? win.location.replace(href) : win.location.assign(href))) {
   const browser = createBrowserHistory({ window: win, v5Compat: true });
   const appLocation = <L extends { pathname: string }>(location: L): L => ({

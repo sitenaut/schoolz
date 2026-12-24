@@ -58,6 +58,22 @@ it("shows Localz with its own links, and asks for nothing about schools", async 
   expect(asked.every((a) => a.key === null)).toBe(true);
 });
 
+it("lets the browser follow a link to schoolz, and keeps its own links in the app", async () => {
+  const errors: unknown[] = [];
+  const caught = (e: ErrorEvent) => errors.push(e.error);
+  window.addEventListener("error", caught);
+  await openAt("/providers");
+  await screen.findByRole("link", { name: "Sign in" });
+  // fireEvent answers false when a handler took the tap from the browser.
+  for (const name of ["Privacy & cookies", "Events"]) expect(fireEvent.click(screen.getByRole("link", { name }))).toBe(true);
+  expect(errors).toEqual([]);
+  expect(window.location.pathname).toBe("/providers");
+  fireEvent.click(screen.getByRole("link", { name: "Find help" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/"));
+  expect(errors).toEqual([]);
+  window.removeEventListener("error", caught);
+});
+
 it("signs in through schoolz and comes back to the page it left", async () => {
   const { SiteSignInPage } = await import("./SiteSignInPage");
   const { AuthProvider } = await import("../context/AuthContext");
