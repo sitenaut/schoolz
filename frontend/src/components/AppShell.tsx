@@ -20,6 +20,7 @@ import { getFaro } from "../lib/telemetry";
 import { trackEvent } from "../lib/track";
 import { LISTING_ROUTE, countVisit, shellCountsVisit, visitSource } from "../lib/visits";
 import { invitePath, loadPendingInvite } from "../lib/pendingInvite";
+import { ON_SCHOOLZ } from "../lib/sites";
 import { useKeyboardViewportReset } from "../lib/keyboardReset";
 import { useSeasons } from "../lib/seasonal";
 import { LOCALZ_CATEGORIES, isLocalzPath } from "../lib/localz";
@@ -78,7 +79,7 @@ export function AppShell() {
   useAccountLanguageSync();
   useKeyboardViewportReset();
   const { user, loading: authLoading, authTimedOut } = useAuth();
-  const unreadNotifications = useUnreadNotifications(!!user);
+  const unreadNotifications = useUnreadNotifications(!!user && ON_SCHOOLZ);
   const unreadInbox = useUnreadInbox(can(user, "inbox.view"));
   const { allSchools, mySchools, deviceSlugs, activeSchools, myTowns, districtsById, loading: schoolsLoading, colorFor, isActive, toggleActive, activateAll, isFiltered } = useMySchools();
   const { pathname, search } = useLocation();
@@ -87,7 +88,7 @@ export function AppShell() {
   const hideSchoolFilter = NO_SCHOOL_FILTER_PATH_PREFIXES.some((p) => pathname.startsWith(p));
   // Localz (community help) swaps the brand and the nav for its own; the
   // first tab leads back to schoolz.
-  const inLocalz = isLocalzPath(pathname);
+  const inLocalz = isLocalzPath(pathname) || !ON_SCHOOLZ;
   // Localz's own colors (styles.css, "Localz theme") key off this, on <html>
   // so the page background, header, tabs and modals all switch together.
   // Layout effect: set before paint, so there's no blue flash on the way in.
@@ -325,7 +326,15 @@ export function AppShell() {
             {t("My schools")}
           </Link>
         )}
-        {user ? <UserMenu /> : <AuthPopover />}
+        {user ? (
+          <UserMenu />
+        ) : ON_SCHOOLZ ? (
+          <AuthPopover />
+        ) : (
+          <Link to={`/login?next=${encodeURIComponent(pathname + search)}`} className="btn ghost">
+            {t("Sign in")}
+          </Link>
+        )}
       </header>
 
       {/* Shown while loading too when this device has saved schools: the
@@ -449,8 +458,12 @@ export function AppShell() {
         <footer className="shell-footer">
           <Link to="/chcomms">{t("About")}</Link>
           <Link to="/upload">{t("Upload a flyer")}</Link>
-          <Link to="/survey">{t("Survey")}</Link>
-          <Link to="/audit">{t("Data audit")}</Link>
+          {ON_SCHOOLZ && (
+            <>
+              <Link to="/survey">{t("Survey")}</Link>
+              <Link to="/audit">{t("Data audit")}</Link>
+            </>
+          )}
           <Link to="/contact">{t("Contact")}</Link>
           <Link to="/privacy">{t("Privacy & cookies")}</Link>
           <LanguageSwitcher />

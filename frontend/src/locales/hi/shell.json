@@ -42,5 +42,12 @@
   "School funding survey": "स्कूल फ़ंडिंग सर्वेक्षण",
   "Have a say in how New Jersey funds its schools": "न्यू जर्सी अपने स्कूलों को कैसे फ़ंड करता है, इस पर अपनी राय दें",
   "Take the New Jersey Department of Education's 5-minute survey": "न्यू जर्सी शिक्षा विभाग का 5 मिनट का सर्वेक्षण भरें",
-  "Open until {{date}}": "{{date}} तक खुला"
+  "Open until {{date}}": "{{date}} तक खुला",
+  "Sign in to {{site}}": "{{site}} में साइन इन करें",
+  "{{site}} uses your schoolz account. You'll sign in on schoolz, then come back here.": "{{site}} आपके schoolz खाते का उपयोग करता है। आप schoolz पर साइन इन करेंगे, फिर यहाँ वापस आएँगे।",
+  "Continue with schoolz": "schoolz के साथ जारी रखें",
+  "Your browser is blocking storage for this site, so signing in can't work here.": "आपका ब्राउज़र इस साइट के स्टोरेज को रोक रहा है, इसलिए यहाँ साइन इन नहीं हो सकता।",
+  "Signing you in…": "साइन इन हो रहा है…",
+  "That sign-in didn't work": "साइन इन नहीं हो सका",
+  "It may have taken too long. Try again.": "शायद बहुत देर हो गई। फिर से कोशिश करें।"
 }

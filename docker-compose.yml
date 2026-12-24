@@ -158,6 +158,7 @@ services:
         VITE_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
         VITE_APP_VERSION: local
         VITE_PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:5173}
+        VITE_LIVE_SITES: ${LIVE_SITES:-}
         VITE_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     environment:
       # Lets nginx proxy crawler user-agents straight to the backend's
@@ -165,6 +166,9 @@ services:
       # nginx.conf.template. "backend" is this compose file's own service
       # name; prod sets this to http://schoolz-api.internal:8000 instead.
       BACKEND_INTERNAL_URL: http://backend:8000
+      # LIVE_SITES=localz LOCALZ_ORIGIN=http://localz.localhost:5173 tries
+      # Localz on its own address locally.
+      LOCALZ_ORIGIN: ${LOCALZ_ORIGIN:-}
     depends_on:
       - backend
     ports:

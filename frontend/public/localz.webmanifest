@@ -1,0 +1,14 @@
+{
+  "name": "Localz",
+  "short_name": "Localz",
+  "description": "Free and low-cost help near you in New Jersey: food, housing, health care, jobs and more.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f6f2",
+  "theme_color": "#2e6b5c",
+  "icons": [
+    { "src": "/localz-icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/localz-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/localz-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

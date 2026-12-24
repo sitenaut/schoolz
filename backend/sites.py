@@ -7,6 +7,8 @@ listed here: a new signed-in route is refused to every site until someone
 adds it, so forgetting costs a feature, never a leak.
 """
 
+import os
+import re
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -87,3 +89,30 @@ SITES: dict[str, Site] = {
         ),
     )
 }
+
+_LOCALZ_PAGE = re.compile(r"^(/(?:es|zh|ko|hi))?/localz(?=/|$)(.*)$")
+
+
+def is_localz_page(path: str) -> bool:
+    """Whether `path` is one of Localz's pages, whatever its language."""
+    return bool(_LOCALZ_PAGE.match(path))
+
+
+def localz_moved() -> bool:
+    """Whether Localz's pages are at its own address. Only ever in prod: the
+    local stack keeps them under /localz unless it is told otherwise."""
+    from auth import is_deployed  # auth imports this module
+
+    return is_deployed() and SITES["localz"].live
+
+
+def page_url(path: str) -> str:
+    """The public address of a page, for an email, a chat answer, a sitemap or
+    a render. Pages keep one name inside the API (`/localz/food`), which is
+    also what visits and stored crawler pages are filed under; the web app
+    does the same (frontend/src/lib/sites.ts:hrefFor)."""
+    match = _LOCALZ_PAGE.match(path)
+    if match and localz_moved():
+        lang, rest = match[1] or "", match[2]
+        return SITES["localz"].origin + (lang + rest or "/")
+    return os.getenv("PUBLIC_WEB_URL", "http://localhost:5173").rstrip("/") + path

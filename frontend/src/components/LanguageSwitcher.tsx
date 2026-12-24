@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { CURRENT_LANG, LANGUAGES, Lang, browserPrefersOtherLang, getStoredLang, localizedPath, storeLang, urlForLang } from "../lib/i18n";
+import { CURRENT_LANG, LANGUAGES, Lang, browserPrefersOtherLang, getStoredLang, storeLang, urlForLang } from "../lib/i18n";
 import { saveAccountLanguage } from "../lib/account";
+import { ON_SCHOOLZ, SITE, SITE_NAME, hrefFor } from "../lib/sites";
 import { useAuth } from "../context/AuthContext";
 
 function useLangHref() {
   const { pathname, search, hash } = useLocation();
-  return (lang: Lang) => localizedPath(pathname, lang) + search + hash;
+  return (lang: Lang) => hrefFor(pathname + search + hash, lang);
 }
 
 /** Plain anchors, not buttons: the alternate-language URL is real and
@@ -27,7 +28,7 @@ export function LanguageSwitcher() {
           aria-current={l.code === CURRENT_LANG ? "true" : undefined}
           onClick={() => {
             storeLang(l.code);
-            if (user) void saveAccountLanguage(l.code);
+            if (user && ON_SCHOOLZ) void saveAccountLanguage(l.code);
           }}
         >
           {l.native}
@@ -73,7 +74,7 @@ export function LanguageOffer() {
   };
   return (
     <div className="lang-offer" role="region" aria-label="Language / 语言 / Idioma / 언어 / भाषा" lang={other}>
-      <span>{text.ask}</span>
+      <span>{text.ask.replace("schoolz", SITE_NAME[SITE])}</span>
       <a className="btn" href={hrefFor(other)} onClick={() => storeLang(other)}>
         {text.label}
       </a>
@@ -96,7 +97,7 @@ export function useAccountLanguageSync() {
     if (!stored && saved && LANGUAGES.some((l) => l.code === saved)) {
       storeLang(saved);
       if (saved !== CURRENT_LANG) window.location.replace(urlForLang(saved));
-    } else if (stored && !saved) {
+    } else if (stored && !saved && ON_SCHOOLZ) {
       void saveAccountLanguage(stored);
     }
   }, [user]);

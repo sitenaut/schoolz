@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections import defaultdict, deque
 from urllib.parse import urlsplit
@@ -47,7 +48,9 @@ def _origin(url: str | None) -> str | None:
 
 
 def _path(url: str | None) -> str | None:
-    return urlsplit(url).path[:200] if url else None
+    """Without which Localz listing it was: the privacy page promises that
+    isn't recorded. /localz/r/<id>, or /r/<id> at Localz's own address."""
+    return re.sub(r"/r/[^/]+", "/r/:id", urlsplit(url).path)[:200] if url else None
 
 
 def _within_budget(ip: str | None, now: float) -> bool:

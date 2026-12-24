@@ -1,5 +1,6 @@
 import { AuthClient, type GoTrueClient } from "@supabase/auth-js";
 import { IS_SUPABASE_AUTH, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./authConfig";
+import { ON_SCHOOLZ } from "./lib/sites";
 
 // Only Supabase Auth, not supabase-js: nothing here uses its database,
 // storage, realtime or functions clients, and they were ~120 KB of every
@@ -21,6 +22,8 @@ export function createAuthClient(url: string, key: string): GoTrueClient {
   });
 }
 
-export const supabase: { auth: GoTrueClient } | null = IS_SUPABASE_AUTH
+// Only schoolz talks to Supabase; our other sites have a sign-in of their own
+// (lib/siteSignIn.ts), and this client would read their address's #code= part.
+export const supabase: { auth: GoTrueClient } | null = IS_SUPABASE_AUTH && ON_SCHOOLZ
   ? { auth: createAuthClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) }
   : null;

@@ -142,6 +142,32 @@ Each site also needs its own title, icon, web manifest, `robots.txt`, sitemap
 and canonical address. A camp's page belongs to Campz only, so search engines
 never see it twice. Emails link to the site they are about.
 
+### How one app answers at several addresses
+
+- **`frontend/src/lib/sites.ts`** is the only place a page's name becomes an
+  address. Links, the visit counter and stored crawler pages all use the name
+  (`/localz/food`); `createSiteHistory` sits between the router and the address
+  bar, and turns a link to another site into a page load.
+- **`backend/sites.py:page_url`** does the same for emails, the assistant's
+  links, sitemaps and renders. Build a Localz link with it, never by hand.
+- **`frontend/nginx.conf.template`** serves each site's page (`localz.html` is
+  `index.html` with Localz's name and icons, made by `localzPage.ts`),
+  robots.txt and sitemap, and sends old addresses on.
+- **Monitoring** hides which listing is open at both addresses:
+  `/localz/r/<id>` and `/r/<id>`.
+
+### Moving Localz
+
+1. Ship the code. Nothing changes: `localz.sitenaut.com` still redirects, from
+   Cloudflare.
+2. Point its DNS at `schoolz-web`, with a certificate. The web server now sends
+   it to schoolz's `/localz`, so it still behaves the same.
+3. Switch it on in one PR: `live` in `backend/sites.py`, and `VITE_LIVE_SITES`
+   and `LOCALZ_ORIGIN` in `frontend/fly.toml`. A test fails unless all three
+   agree. The privacy page and guide change in that PR.
+
+Undoing step 3 puts everything back without touching DNS.
+
 ### Old addresses
 
 `/localz/*`, `/local` and `/gradez` redirect to the new sites, keeping the
@@ -204,7 +230,7 @@ Each step ships alone and can be undone alone.
 |---|---|---|
 | 0 | Cloudflare: the Localz redirect becomes a 302 | the live address answers 302 |
 | 1 (built) | Sign-in handoff, site keys, the list in Account → Security. Each site stays off in prod (`live` in `backend/sites.py`) until its own step | tests show each key is refused outside its own list |
-| 2 | Site switching, and Localz on its own address | old links land, old visitors don't loop |
+| 2 (built, not switched on) | Site switching, and Localz on its own address | old links land, old visitors don't loop |
 | 3 | Campz, after the duplicate camps are merged | reminders work from Campz |
 | 4 | Eventz | `/local` lands there |
 | 5 | Gradez, with the confirmation and every side door closed | a schoolz sign-in is refused on all schoolwork routes |

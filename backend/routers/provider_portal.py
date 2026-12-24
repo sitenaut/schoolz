@@ -35,8 +35,8 @@ from resources.places import zip_point
 from resources.portal import Cost, Hours, ProgramPlace, Signup, Submission, WaysToHelp
 from resources.provider_types import BY_CODE, PROVIDER_TYPES
 from services import mailer, upload_guard
-from services.app_help import SITE
 from services.client_ip import client_ip
+from sites import page_url
 
 logger = logging.getLogger(__name__)
 
@@ -672,7 +672,7 @@ def update_columns(body: ListingUpdateIn, row: ResourceService) -> tuple[dict, s
     if "phone" in sent:
         if not portal.valid_phone(body.phone):
             raise HTTPException(422, "Please give a 10-digit phone number.")
-        cols["phone"] = body.phone.strip()
+        cols["phone"] = (body.phone or "").strip()
     if "website" in sent:
         website = _clean(body.website)
         reason = portal.bad_link_reason(website)
@@ -844,7 +844,7 @@ async def post_date(service_id: str, body: DateIn, user: User = Depends(get_curr
         venue_address=venue_address,
         latitude=lat,
         longitude=lon,
-        url=f"{SITE}/localz/r/{row.id}",
+        url=page_url(f"/localz/r/{row.id}"),
         is_free=True if row.cost_kind == "free" else None,
         categories=["community-help"],
     )
@@ -936,8 +936,8 @@ async def confirm_listing(service_id: str, user: User = Depends(get_current_user
     _not_hidden(row)
     if membership.verified_at is None:
         raise HTTPException(403, "Once we've confirmed it's you, you can confirm the listing.")
-    row.last_assured_on = portal.today()
+    today = row.last_assured_on = portal.today()
     portal.log(db, action="provider.confirm", actor=user, actor_kind="provider", service_id=row.id,
-               after={"last_assured_on": row.last_assured_on.isoformat()})
+               after={"last_assured_on": today.isoformat()})
     await db.commit()
-    return {"last_assured_on": row.last_assured_on.isoformat()}
+    return {"last_assured_on": today.isoformat()}

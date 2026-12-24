@@ -29,6 +29,7 @@ import scraper_client
 from models import PrerenderedPage, ResourceService, School, SeasonalAttraction, SeasonalGuide, StateDistrict
 from resources.categories import CATEGORIES
 from services import class_years
+from sites import page_url
 
 logger = logging.getLogger(__name__)
 
@@ -302,7 +303,10 @@ async def _render(path: str, patient: bool = False) -> str:
     # (http://frontend:3000 in local compose, http://schoolz-web.internal:3000
     # on Fly's private network) - falls back to PUBLIC_WEB_URL for any
     # environment where the public and internal addresses are the same.
-    base_url = os.getenv("FRONTEND_INTERNAL_URL", os.getenv("PUBLIC_WEB_URL", "http://localhost:5173")).rstrip("/")
+    internal = os.getenv("FRONTEND_INTERNAL_URL")
+    # Otherwise on the site that owns the page, so a stored Localz page has
+    # Localz's header and links.
+    page = internal.rstrip("/") + path if internal else page_url(path)
     result = await scraper_client.fetch_html(
         # ?internal=1 flags the render as internal traffic for GA. The
         # webdriver guard in lib/analytics.ts isn't enough on its own: the
@@ -313,7 +317,7 @@ async def _render(path: str, patient: bool = False) -> str:
         # and Faro RUM too (lib/prerenderReady.ts) - each render used to
         # count as a new visitor in both. _is_allowed() takes bare paths
         # only, so there's never an existing query to merge with.
-        url=f"{base_url}{path}?internal=1&prerender=1",
+        url=f"{page}?internal=1&prerender=1",
         # Set by frontend/src/lib/prerenderReady.ts once a page's initial
         # data fetch has resolved - waiting on React having merely mounted
         # (e.g. any child of #root) would still capture "Loading…".

@@ -29,6 +29,21 @@ describe("visit source", () => {
     expect(visitSource()).toBe("self");
   });
 
+  it("names the one of our other sites that sent the visit, and tidies the address", async () => {
+    const { noteArrival } = await import("./visits");
+    window.history.replaceState(null, "", "/calendar?from=localz&day=2026-12-24#x");
+    noteArrival();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/calendar?day=2026-12-24#x");
+    expect(visitSource()).toBe("localz");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("ignores a made-up site", () => {
+    window.history.replaceState(null, "", "/?from=anything");
+    expect(visitSource()).toBe("direct");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("counts a browser flagged as the team's under team", () => {
     localStorage.setItem("schoolz_internal", "1");
     countVisit("/calendar");

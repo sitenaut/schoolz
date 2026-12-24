@@ -42,5 +42,12 @@
   "School funding survey": "학교 재정 설문조사",
   "Have a say in how New Jersey funds its schools": "뉴저지주가 학교 재정을 어떻게 지원할지 의견을 내 주세요",
   "Take the New Jersey Department of Education's 5-minute survey": "뉴저지주 교육부의 5분 설문조사에 참여해 주세요",
-  "Open until {{date}}": "{{date}}까지 참여 가능"
+  "Open until {{date}}": "{{date}}까지 참여 가능",
+  "Sign in to {{site}}": "{{site}}에 로그인",
+  "{{site}} uses your schoolz account. You'll sign in on schoolz, then come back here.": "{{site}}은(는) schoolz 계정을 사용합니다. schoolz에서 로그인한 뒤 이곳으로 돌아옵니다.",
+  "Continue with schoolz": "schoolz로 계속하기",
+  "Your browser is blocking storage for this site, so signing in can't work here.": "브라우저가 이 사이트의 저장소를 차단하고 있어 여기에서 로그인할 수 없습니다.",
+  "Signing you in…": "로그인하는 중…",
+  "That sign-in didn't work": "로그인하지 못했습니다",
+  "It may have taken too long. Try again.": "시간이 너무 오래 걸렸을 수 있습니다. 다시 시도해 주세요."
 }

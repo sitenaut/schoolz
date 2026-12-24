@@ -1,0 +1,32 @@
+# localz.sitenaut.com's robots.txt (nginx.conf.template serves it there).
+User-agent: *
+Allow: /
+# A query string is a copy of a plain page: see robots.txt.
+Disallow: /*?
+Disallow: /login
+Disallow: /signed-in
+Disallow: /providers/portal
+Disallow: /providers/requests/
+Disallow: /providers/listings/
+Disallow: /es/login
+Disallow: /es/signed-in
+Disallow: /es/providers/portal
+Disallow: /es/providers/requests/
+Disallow: /es/providers/listings/
+Disallow: /zh/login
+Disallow: /zh/signed-in
+Disallow: /zh/providers/portal
+Disallow: /zh/providers/requests/
+Disallow: /zh/providers/listings/
+Disallow: /ko/login
+Disallow: /ko/signed-in
+Disallow: /ko/providers/portal
+Disallow: /ko/providers/requests/
+Disallow: /ko/providers/listings/
+Disallow: /hi/login
+Disallow: /hi/signed-in
+Disallow: /hi/providers/portal
+Disallow: /hi/providers/requests/
+Disallow: /hi/providers/listings/
+
+Sitemap: https://localz.sitenaut.com/sitemap.xml
