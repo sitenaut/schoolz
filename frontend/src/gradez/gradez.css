@@ -1636,6 +1636,19 @@
   line-height: 21px;
 }
 
+.gz-sheet-row .gz-sheet-instructions {
+  white-space: pre-line; /* the teacher's own line breaks */
+  overflow-wrap: anywhere;
+}
+
+.gz-sheet-materials {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+
 .gz-sheet-row a {
   display: inline-flex;
   align-items: center;

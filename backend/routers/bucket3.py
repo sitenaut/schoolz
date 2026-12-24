@@ -210,6 +210,10 @@ class TodoItemOut(BaseModel):
     # this row is otherwise built from - null means "not captured yet",
     # never "worth zero". See bucket3_extract.py:extract_classroom_detail_points.
     points_possible: float | None = None
+    # From the same page: the teacher's own words, and the names (never links)
+    # of what is attached. Null/empty means "not captured yet" or "none".
+    instructions: str | None = None
+    materials: list[str] = []
     teacher_name: str | None
     teacher_emails: list[str]
     link: str | None

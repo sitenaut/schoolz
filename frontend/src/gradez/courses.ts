@@ -86,7 +86,7 @@ export function shortCourseName(name: string): string {
   out = out.replace(/^\s*PD\s+S\d\s+/i, ""); // "PD S1 "
   out = out.replace(/\b(?:FY|S[1-4]|Q[1-4]|MP[1-4])\b/g, " "); // term labels
   out = out.replace(/\(\s*\)/g, " "); // anything the rules above hollowed out
-  out = out.replace(/[,\s]+/g, " ").replace(/\s*:\s*$/, "").trim();
+  out = out.replace(/[,\s]+/g, " ").replace(/^[\s:]+|[\s:]+$/g, ""); // "F Block: Chemistry" leaves its colon
   return out || name;
 }
 

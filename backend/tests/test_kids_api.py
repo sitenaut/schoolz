@@ -713,6 +713,9 @@ async def test_detail_page_capture_attaches_points_possible_to_the_matching_item
         older = detail_text + "Add class comment\nSign it.\n" + block
         await _import(client, guardian, sid, [_env("classroom", detail_url, older, "2026-09-14T14:00:00Z")])
         assert await _instructions(sid) == "Bring it back signed."
+        # And the assignment's own screen gets it.
+        todo = (await client.get(f"/students/{sid}/bucket3/todo", headers=_auth(guardian))).json()
+        assert (todo["due"][0]["instructions"], todo["due"][0]["materials"]) == ("Bring it back signed.", [])
         # Nor does re-reading every stored page, which replays them in turn.
         assert (await client.post(f"/students/{sid}/bucket3/reprocess", headers=_auth(guardian))).status_code == 200
         assert await _instructions(sid) == "Bring it back signed."
