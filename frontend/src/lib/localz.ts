@@ -1,7 +1,7 @@
 import { apiFetch } from "../api";
 import { type Criteria, forgetDevice } from "./localzFit";
 import type { Box } from "./localzWhere";
-import { ROUTER_BASENAME } from "./i18n";
+import { hrefFor } from "./sites";
 import type { CampDetail } from "./camps";
 
 /** Localz: community resources (food, housing, health, ...) for families who
@@ -179,7 +179,7 @@ export function quickExit(): void {
   forgetDevice();
   document.title = "schoolz";
   document.body.replaceChildren();
-  window.location.replace(`${ROUTER_BASENAME}${QUICK_EXIT_PATH}`);
+  window.location.replace(hrefFor(QUICK_EXIT_PATH));
 }
 
 export { isLocalzPath } from "./localzPath";

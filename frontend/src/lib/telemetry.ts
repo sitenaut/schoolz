@@ -90,7 +90,8 @@ export function scrubUrl(url: string): string {
   result = result.replace(/\/admin\/secret-requests\/(?!approve\b|poll\b)[^/?#]+/, "/admin/secret-requests/:code");
   // Which Localz resource someone opened (a shelter, a recovery program) is
   // nobody's business, monitoring included.
-  result = result.replace(/\/localz\/r\/[^/?#]+/, "/localz/r/:id");
+  // Localz's own address leaves the /localz out, so there it is /r/<id>.
+  result = result.replace(/(\/localz|^https?:\/\/localz\.[^/]+(?:\/(?:es|zh|ko|hi))?|^(?:\/(?:es|zh|ko|hi))?)\/r\/[^/?#]+/, "$1/r/:id");
   return result;
 }
 

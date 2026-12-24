@@ -314,7 +314,7 @@ async def test_sitemap_audit_and_resource_counts_are_built_once_per_key(monkeypa
 
     calls = []
 
-    async def sitemap_xml(db):
+    async def sitemap_xml(db, _site):
         calls.append("sitemap")
         return b"<urlset/>"
 

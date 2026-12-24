@@ -59,6 +59,7 @@ from services.app_help import app_help
 from services.chat_search_words import STOPWORDS, search_terms
 from services.public_url import check_public_page
 from services.school_today import classify_day, local_date, other_grades_only
+from sites import page_url
 
 
 def _env_list(name: str) -> list[str]:
@@ -67,7 +68,7 @@ def _env_list(name: str) -> list[str]:
 
 # Host headers the MCP transport accepts (see build_mcp_server). Fly's own
 # name plus the public API name; localhost for the local stack.
-_MCP_ALLOWED_HOSTS = sorted(
+_MCP_ALLOWED_HOSTS: list[str] = sorted(
     {
         "schoolz-api.sitenaut.com",
         "schoolz-api.fly.dev",
@@ -80,7 +81,7 @@ _MCP_ALLOWED_HOSTS = sorted(
 )
 # Checked only when a request carries an Origin (a browser); connectors such
 # as Claude's call server to server and send none.
-_MCP_ALLOWED_ORIGINS = sorted(
+_MCP_ALLOWED_ORIGINS: list[str] = sorted(
     {
         "https://schoolz.sitenaut.com",
         "https://claude.ai",
@@ -194,7 +195,7 @@ def _compact_attraction(row: dict, day: str) -> dict:
     return out
 
 
-def _resource_item(r: dict, web: str) -> dict:
+def _resource_item(r: dict) -> dict:
     """A listing as the model sees it. A confidential one has no address to
     pass on (routers/resources.py never sends it)."""
     hidden = r.get("location_confidential") or _HIDDEN_SHELTER_RE.search(f"{r['name']}. {r.get('description') or ''}")
@@ -212,7 +213,7 @@ def _resource_item(r: dict, web: str) -> dict:
         "statewide": r.get("statewide") or None,
         "delivery": r.get("delivery"),
         "temporarily_closed": r.get("closure"),
-        "url": f"{web}/localz/r/{r['id']}",
+        "url": page_url(f"/localz/r/{r['id']}"),
     }
     return {k: v for k, v in item.items() if v is not None}
 
@@ -423,14 +424,14 @@ def _budget_answer(b: dict, page_url: str) -> dict:
             answer["local_school_tax_levy"] = {"change": levy_change, **({"medians_of_the_change": m} if (m := medians("levy_change_pct", _pct)) else {})}
     if state_aid := b.get("state_aid"):
         k12 = state_aid["k12"]
-        extra = {"by_category": {AID_CATEGORIES.get(c["key"], c["key"]): {prior: _money(c["start"]), year: _money(c["end"])} for c in state_aid["categories"]}}
+        aid_extra: dict[str, Any] = {"by_category": {AID_CATEGORIES.get(c["key"], c["key"]): {prior: _money(c["start"]), year: _money(c["end"])} for c in state_aid["categories"]}}
         if (limit := state_aid.get("limit_pct")) is not None:
-            extra["limit"] = (
+            aid_extra["limit"] = (
                 f"Equalization, special education, transportation and security aid together can {'fall' if limit < 0 else 'rise'} "
                 f"by no more than {abs(limit):g}% a year, and this district is at that limit: the formula alone would have "
                 f"{'cut them further' if limit < 0 else 'given more'}."
             )
-        answer["state_school_aid_k12"] = from_to(k12["start"]["value"], k12["end"]["value"], median_key="state_aid_change_pct", **extra)
+        answer["state_school_aid_k12"] = from_to(k12["start"]["value"], k12["end"]["value"], median_key="state_aid_change_pct", **aid_extra)
         if pre := state_aid.get("preschool"):
             answer["state_preschool_aid"] = from_to(
                 pre["start"]["value"], pre["end"]["value"], what="Paid into a separate fund that can only be spent on preschool."
@@ -1281,11 +1282,10 @@ def build_mcp_server(app: FastAPI) -> FastMCP:
                 seen.update(r["id"] for r in fresh)
                 items += fresh
             total = len(items)
-        web = os.getenv("PUBLIC_WEB_URL", "http://localhost:5173").rstrip("/")
         ranked = sorted(items, key=lambda r: _resource_fit(r, terms))[:_RESOURCE_RESULTS]
-        result: dict[str, Any] = {"matched": total, "returned": len(ranked), "items": [_resource_item(r, web) for r in ranked]}
+        result: dict[str, Any] = {"matched": total, "returned": len(ranked), "items": [_resource_item(r) for r in ranked]}
         if total > len(ranked):
-            result["more"] = f"{web}/localz"
+            result["more"] = page_url("/localz")
         return result
 
     # -----------------------------------------------------------------

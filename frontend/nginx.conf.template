@@ -23,11 +23,58 @@ map $http_user_agent $is_crawler {
     "~*googlebot|bingbot|yandex|duckduckbot|baiduspider|applebot|facebookexternalhit|twitterbot|linkedinbot|slackbot|discordbot|telegrambot|whatsapp|pinterest|redditbot|gptbot|chatgpt-user|oai-searchbot|ccbot|perplexitybot|claudebot|anthropic-ai|bytespider|semrushbot|ahrefsbot|mj12bot" 1;
 }
 
+# One app, several sites (docs/SITES_DESIGN.md). The address picks which page
+# and robots.txt are served; the app reads it too (src/lib/sites.ts).
+map $host $site {
+    default schoolz;
+    "~*^localz\." localz;
+}
+map $site $site_page {
+    default index.html;
+    localz localz.html;
+}
+map $site $site_robots {
+    default /robots.txt;
+    localz /localz-robots.txt;
+}
+
+# Localz moves with one setting, LOCALZ_ORIGIN. Set, schoolz's /localz pages
+# redirect to it. Empty, its address sends people to schoolz's /localz, as
+# Cloudflare did before the address pointed here - so the move can be undone
+# without touching DNS.
+#
+# From $request_uri, never $uri: nginx decodes %0d%0a in $uri, and a redirect
+# built from it would let a link write response headers.
+map "${LOCALZ_ORIGIN}|$site:$request_uri" $moved {
+    default "";
+    "~^(?<new_home>https?://[^|]+)\|schoolz:(?<lang_a>/(?:es|zh|ko|hi))?/localz(?:/(?<rest_a>[^?]*))?(?:\?.*)?$" $new_home$lang_a/$rest_a;
+    "~^\|localz:(?<lang_b>/(?:es|zh|ko|hi)(?=[/?]|$))?(?<rest_b>/[^?]*)?(?:\?.*)?$" ${SCHOOLZ_ORIGIN}$lang_b/localz$rest_b;
+}
+# "from" tells the visit counter which site sent them, and keeps the address
+# clear of localz.sitenaut.com's old permanent redirect, which some browsers
+# still remember for the plain one. Crawlers get the plain address: robots.txt
+# keeps them out of any with a query.
+map "$is_crawler:$site:$args" $moved_args {
+    default "";
+    "0:schoolz:" "?from=schoolz";
+    "~^0:schoolz:(?<kept_a>.+)$" "?from=schoolz&$kept_a";
+    "~^0:localz:(?<kept_b>.+)$" "?$kept_b";
+}
+
+# The name the API knows a page by: Localz's /food is /localz/food there.
+map "$site:$uri" $page_path {
+    default $uri;
+    "~^localz:(?<lang_c>/(?:es|zh|ko|hi))/?$" $lang_c/localz;
+    "~^localz:(?<lang_d>/(?:es|zh|ko|hi))(?<rest_d>/.+)$" $lang_d/localz$rest_d;
+    "localz:/" /localz;
+    "~^localz:(?<rest_e>/.+)$" /localz$rest_e;
+}
+
 server {
     listen 3000;
     server_name _;
     root /usr/share/nginx/html;
-    index index.html;
+    index $site_page;
 
     # Send RELATIVE redirects ("Location: /gradez"), so the browser resolves
     # them against the origin it actually used. With nginx's default
@@ -41,8 +88,8 @@ server {
     # wrong port. Same class of bug as schoolz-api needing --proxy-headers to
     # stop emitting http:// Location headers.
     #
-    # The /focus redirect below is the only one this config sends: every
-    # path in the SPA falls through try_files to /index.html.
+    # The /focus redirect below is the only one this config sends within a
+    # site: every path in the SPA falls through try_files to the site's page.
     absolute_redirect off;
 
     # A proxy_pass target that's fully static text (after envsubst) isn't
@@ -89,8 +136,13 @@ server {
     location = /sitemap.xml {
         include /etc/nginx/conf.d/security-headers.inc;
         set $sitemap_upstream ${BACKEND_INTERNAL_URL};
-        proxy_pass $sitemap_upstream/sitemap.xml;
+        proxy_pass $sitemap_upstream/sitemap.xml?site=$site;
         proxy_ssl_server_name on;
+    }
+
+    location = /robots.txt {
+        include /etc/nginx/conf.d/security-headers.inc;
+        try_files $site_robots =404;
     }
 
     # Browsers post Content-Security-Policy violations here (see
@@ -178,16 +230,19 @@ server {
         proxy_intercept_errors on;
         error_page 500 502 503 504 = @spa_for_crawler;
 
+        if ($moved) {
+            return 302 $moved$moved_args;
+        }
         if ($is_crawler) {
-            proxy_pass ${BACKEND_INTERNAL_URL}/prerender?path=$uri;
+            proxy_pass ${BACKEND_INTERNAL_URL}/prerender?path=$page_path;
             break;
         }
-        try_files $uri $uri/ /index.html;
+        try_files $uri $uri/ /$site_page;
     }
 
     location @spa_for_crawler {
         include /etc/nginx/conf.d/security-headers.inc;
         add_header Cache-Control "no-cache";
-        try_files /index.html =404;
+        try_files /$site_page =404;
     }
 }

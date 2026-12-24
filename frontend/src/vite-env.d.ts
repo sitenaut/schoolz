@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_FARO_URL?: string;
   readonly VITE_GA_MEASUREMENT_ID?: string;
   readonly VITE_PUBLIC_WEB_URL?: string;
+  readonly VITE_LIVE_SITES?: string;
 }
 
 interface ImportMeta {

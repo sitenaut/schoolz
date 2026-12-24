@@ -2,6 +2,7 @@ import { trackEvent } from "../lib/track";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { useAuth } from "../context/AuthContext";
+import { ON_SCHOOLZ } from "../lib/sites";
 import { Modal } from "./ui/Modal";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatText, toPlainText } from "../lib/chatFormat";
@@ -50,7 +51,10 @@ const canShare = typeof navigator !== "undefined" && typeof navigator.share === 
  * already-tight vertical space, where a FAB costs nothing until tapped. */
 export function ChatWidget() {
   const { t } = useTranslation();
-  const { user, loading } = useAuth();
+  const { user: account, loading } = useAuth();
+  // Only schoolz's own sign-in opens the personal tools; anywhere else the
+  // assistant answers as it does for a visitor.
+  const user = ON_SCHOOLZ ? account : null;
   const greeting = user
     ? t("Hi! Ask me about your kids - what's due or missing, grades, today's schedule - what's on this weekend, or anything else on schoolz.")
     : t("Hi! Ask me about bell times, lunch menus, buses, or a school's calendar - anything on schoolz.");

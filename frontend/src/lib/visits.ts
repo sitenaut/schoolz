@@ -1,6 +1,7 @@
 import { API_URL } from "../authConfig";
 import { isInternalTraffic } from "./analytics";
 import { IS_CRAWLER, IS_OWN_RENDER } from "./prerenderReady";
+import { SITE, SITE_NAME, siteAtHost } from "./sites";
 
 const SOURCE_KEY = "schoolz_visit_source";
 const SEEN_KEY = "schoolz_visit_seen";
@@ -31,6 +32,18 @@ export function visitSource(): string {
   return source;
 }
 
+/** At startup: remembers which of our other sites sent this visit, and takes
+ * the note (lib/sites.ts:withFrom) out of the address, so it isn't shared or
+ * bookmarked. */
+export function noteArrival(): void {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("from")) return;
+  visitSource();
+  params.delete("from");
+  const query = params.toString();
+  window.history.replaceState(window.history.state, "", window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
+}
+
 function computeSource(): string {
   if (typeof window === "undefined") return "direct";
   const params = new URLSearchParams(window.location.search);
@@ -38,6 +51,10 @@ function computeSource(): string {
   // An explicit campaign tag always wins - it's the one the link author chose.
   const utm = (params.get("utm_source") || "").trim().toLowerCase();
   if (utm) return sanitize(utm);
+
+  // A link from one of our other sites, which names itself.
+  const from = params.get("from") ?? "";
+  if (from in SITE_NAME && from !== SITE) return from;
 
   // Facebook's own click id, present even when the referrer is stripped
   // (the in-app browser often sends none).
@@ -50,6 +67,8 @@ function computeSource(): string {
     // A session that starts from one of our own pages (a link opened in a
     // new tab) - a visitor of any kind, not the team; that's "team" below.
     if (host === window.location.hostname) return "self";
+    const ours = siteAtHost(host);
+    if (ours) return ours;
     if (/(^|\.)facebook\.com$|(^|\.)fb\.(com|me)$/.test(host)) return "facebook";
     if (/(^|\.)instagram\.com$/.test(host)) return "instagram";
     if (/(^|\.)google\./.test(host)) return "google";

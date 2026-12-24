@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../api";
 import { useAuth } from "../context/AuthContext";
+import { ON_SCHOOLZ } from "./sites";
 import type { DistrictSummary, School } from "../types";
 import { pickerTowns, townsForSchool } from "./towns";
 
@@ -110,7 +111,8 @@ const MySchoolsContext = createContext<Ctx | null>(null);
 export function MySchoolsProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [allSchools, setAllSchools] = useState<School[]>([]);
-  const [loadedAll, setLoadedAll] = useState(false);
+  // Our other sites show no school pages: nothing to load there.
+  const [loadedAll, setLoadedAll] = useState(!ON_SCHOOLZ);
   const [districts, setDistricts] = useState<DistrictSummary[]>([]);
   const [localSlugs, setLocalSlugs] = useState<string[]>(readList(KEY));
   const [accountSchools, setAccountSchools] = useState<School[] | null>(null);
@@ -129,6 +131,7 @@ export function MySchoolsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!ON_SCHOOLZ) return;
     apiFetch("/districts/summary")
       .then((r) => (r.ok ? r.json() : []))
       .then(setDistricts)
@@ -141,6 +144,7 @@ export function MySchoolsProvider({ children }: { children: React.ReactNode }) {
   // once when the browser says it's back online.
   const [schoolsAttempt, setSchoolsAttempt] = useState(0);
   useEffect(() => {
+    if (!ON_SCHOOLZ) return;
     let cancelled = false;
     let timer: number | undefined;
     const retryNow = () => setSchoolsAttempt((n) => n + 1);
@@ -165,7 +169,7 @@ export function MySchoolsProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
+    if (!user || !ON_SCHOOLZ) {
       setAccountSchools(null);
       setAccountLoaded(true);
       return;

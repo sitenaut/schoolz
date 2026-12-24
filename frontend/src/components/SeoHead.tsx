@@ -1,6 +1,6 @@
 import { Helmet } from "react-helmet-async";
-import { CURRENT_LANG, DEFAULT_LANG, LANGUAGES, isTranslatedPath, localizedPath } from "../lib/i18n";
-import { SITE_URL } from "../lib/site";
+import { CURRENT_LANG, DEFAULT_LANG, LANGUAGES, isTranslatedPath } from "../lib/i18n";
+import { canonicalUrl } from "../lib/sites";
 
 type Props = {
   title: string;
@@ -28,7 +28,7 @@ export function SeoHead({ title, description, path, image, jsonLd, noindex }: Pr
   // as a duplicate of the English page instead of its translation.
   const translated = isTranslatedPath(path);
   const pageLang = translated ? CURRENT_LANG : DEFAULT_LANG;
-  const url = `${SITE_URL}${localizedPath(path, pageLang)}`;
+  const url = canonicalUrl(path, pageLang);
   const jsonLdList = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
   return (
     <Helmet>
@@ -37,8 +37,8 @@ export function SeoHead({ title, description, path, image, jsonLd, noindex }: Pr
       {noindex && <meta name="robots" content="noindex" />}
       <link rel="canonical" href={url} />
       {translated &&
-        LANGUAGES.map((l) => <link key={l.code} rel="alternate" hrefLang={l.code} href={`${SITE_URL}${localizedPath(path, l.code)}`} />)}
-      {translated && <link rel="alternate" hrefLang="x-default" href={`${SITE_URL}${localizedPath(path, DEFAULT_LANG)}`} />}
+        LANGUAGES.map((l) => <link key={l.code} rel="alternate" hrefLang={l.code} href={canonicalUrl(path, l.code)} />)}
+      {translated && <link rel="alternate" hrefLang="x-default" href={canonicalUrl(path, DEFAULT_LANG)} />}
       <meta property="og:locale" content={LANGUAGES.find((l) => l.code === CURRENT_LANG)!.locale.replace("-", "_")} />
       <meta property="og:type" content="website" />
       <meta property="og:title" content={title} />

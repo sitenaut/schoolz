@@ -20,6 +20,9 @@ ARG VITE_GA_MEASUREMENT_ID=
 # correct when the backend's prerender service renders a page via an
 # internal-only URL (see nginx.conf.template + backend/services/prerender.py).
 ARG VITE_PUBLIC_WEB_URL=http://localhost:5173
+# Sites that answer at their own address, comma-separated ("localz"); links to
+# them go there (src/lib/sites.ts). Set together with LOCALZ_ORIGIN below.
+ARG VITE_LIVE_SITES=
 # Cloudflare Turnstile site key for the /upload bot check (public). Empty =
 # no widget (src/components/BotCheck.tsx).
 ARG VITE_TURNSTILE_SITE_KEY=
@@ -31,6 +34,7 @@ ENV VITE_AUTH_MODE=$VITE_AUTH_MODE \
     VITE_FARO_URL=$VITE_FARO_URL \
     VITE_GA_MEASUREMENT_ID=$VITE_GA_MEASUREMENT_ID \
     VITE_PUBLIC_WEB_URL=$VITE_PUBLIC_WEB_URL \
+    VITE_LIVE_SITES=$VITE_LIVE_SITES \
     VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
 
 # npm ci installs exactly the lockfile, or fails if it disagrees with
@@ -67,6 +71,10 @@ ENV FARO_COLLECTOR_URL=http://127.0.0.1:1
 # schoolz-web sets it to schoolz-api's public hostname (see
 # frontend/fly.toml for why it's the public URL, not an internal one).
 ENV BACKEND_INTERNAL_URL=http://127.0.0.1:1
+# Where Localz lives once it has its own address; empty until then
+# (nginx.conf.template, $moved).
+ENV SCHOOLZ_ORIGIN=http://localhost:5173 \
+    LOCALZ_ORIGIN=
 # Docker Engine's embedded DNS server - correct default for local compose.
 # Fly overrides this to its own system resolver (see frontend/fly.toml).
 ENV RESOLVER=127.0.0.11

@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import datetime
+from typing import Literal
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -15,6 +16,7 @@ from resources.categories import CATEGORIES
 from routers.seasonal_guides import today_et
 from services.class_years import CLASS_PAGE_SOURCES, current_grad_years
 from services.response_cache import SingleFlightTTLCache
+from sites import is_localz_page, localz_moved, page_url
 
 router = APIRouter(tags=["seo"])
 
@@ -78,6 +80,12 @@ def _is_translated(path: str) -> bool:
     return path in _TRANSLATED_STATIC or bool(_TRANSLATED_SCHOOL_PATH.match(path))
 
 
+def _paths_for(site: str, paths: list[str]) -> list[str]:
+    """The pages one site's sitemap lists: a sitemap may only name addresses
+    on its own host. Until Localz moves, all of them are schoolz's."""
+    return [p for p in paths if (site == "localz") == (is_localz_page(p) and localz_moved())]
+
+
 def _variants(path: str) -> list[str]:
     """`path` plus its /<lang> versions, when it has real translations."""
     if not _is_translated(path):
@@ -85,18 +93,18 @@ def _variants(path: str) -> list[str]:
     return [path] + [_lang_path(path, lang) for lang in _ALT_LANGS]
 
 
-def _entry(base_url: str, path: str, lastmod: datetime | None) -> str:
+def _entry(path: str, lastmod: datetime | None) -> str:
     # lastmod is what tells Google which of ~900 URLs actually changed, so
     # its recrawls go there - it ignores the field on a site that stamps
     # every URL with today, so only pages with a real content date get one.
     mod = f"<lastmod>{lastmod.date().isoformat()}</lastmod>" if lastmod else ""
     if not _is_translated(path):
-        return f"<url><loc>{escape(base_url + path)}</loc>{mod}</url>"
+        return f"<url><loc>{escape(page_url(path))}</loc>{mod}</url>"
     alts = {"en": path, **{lang: _lang_path(path, lang) for lang in _ALT_LANGS}}
     links = "".join(
-        f'<xhtml:link rel="alternate" hreflang="{lang}" href="{escape(base_url + p)}"/>' for lang, p in alts.items()
-    ) + f'<xhtml:link rel="alternate" hreflang="x-default" href="{escape(base_url + path)}"/>'
-    return "".join(f"<url><loc>{escape(base_url + p)}</loc>{mod}{links}</url>" for p in alts.values())
+        f'<xhtml:link rel="alternate" hreflang="{lang}" href="{escape(page_url(p))}"/>' for lang, p in alts.items()
+    ) + f'<xhtml:link rel="alternate" hreflang="x-default" href="{escape(page_url(path))}"/>'
+    return "".join(f"<url><loc>{escape(page_url(p))}</loc>{mod}{links}</url>" for p in alts.values())
 
 
 async def school_lastmods(db: AsyncSession) -> dict[str, datetime]:
@@ -184,13 +192,14 @@ async def sitemap_paths(db: AsyncSession) -> list[str]:
     return [v for path in undated + pages + calendars for v in _variants(path)] + classes + budgets
 
 
-async def _sitemap_xml(db: AsyncSession) -> bytes:
-    base_url = os.getenv("PUBLIC_WEB_URL", "http://localhost:5173").rstrip("/")
-    lastmods = await school_lastmods(db)
-    entries = "".join(_entry(base_url, path, None) for path in _STATIC_PATHS + await season_paths(db))
-    entries += "".join(_entry(base_url, path, mod) for slug, mod in lastmods.items() for path in _school_paths(slug))
-    entries += "".join(_entry(base_url, path, mod) for path, mod in (await class_page_lastmods(db)).items())
-    entries += "".join(_entry(base_url, f"/budgets/{slug}", mod) for slug, mod in (await budget_lastmods(db)).items())
+async def _sitemap_xml(db: AsyncSession, site: str = "schoolz") -> bytes:
+    undated = _paths_for(site, _STATIC_PATHS + await season_paths(db))
+    dated: dict[str, datetime] = {}
+    if site == "schoolz":
+        dated = {path: mod for slug, mod in (await school_lastmods(db)).items() for path in _school_paths(slug)}
+        dated |= await class_page_lastmods(db)
+        dated |= {f"/budgets/{slug}": mod for slug, mod in (await budget_lastmods(db)).items()}
+    entries = "".join(_entry(path, None) for path in undated) + "".join(_entry(path, mod) for path, mod in dated.items())
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'
@@ -200,16 +209,17 @@ async def _sitemap_xml(db: AsyncSession) -> bytes:
 
 
 @router.get("/sitemap.xml", include_in_schema=False)
-async def sitemap(db: AsyncSession = Depends(get_db)) -> Response:
+async def sitemap(site: Literal["schoolz", "localz"] = "schoolz", db: AsyncSession = Depends(get_db)) -> Response:
+    """`site` is the address it was asked for at (frontend/nginx.conf.template)."""
     if not _SITEMAP.enabled:
-        return Response(content=await _sitemap_xml(db), media_type="application/xml")
+        return Response(content=await _sitemap_xml(db, site), media_type="application/xml")
 
     async def compute() -> bytes:
         # Its own session: other crawlers wait on this same computation.
         async with database.SessionLocal() as own_db:
-            return await _sitemap_xml(own_db)
+            return await _sitemap_xml(own_db, site)
 
-    return Response(content=await _SITEMAP.get_or_compute("sitemap", compute), media_type="application/xml")
+    return Response(content=await _SITEMAP.get_or_compute(site, compute), media_type="application/xml")
 
 
 @router.get("/prerender", include_in_schema=False)

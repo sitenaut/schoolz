@@ -2,6 +2,8 @@ import { API_URL, IS_SUPABASE_AUTH } from "./authConfig";
 import { supabase } from "./supabase";
 import { CURRENT_LANG, DEFAULT_LANG } from "./lib/i18n";
 import { IS_PRERENDER } from "./lib/prerenderReady";
+import { dropSiteKey, getSiteKey } from "./lib/siteSignIn";
+import { ON_SCHOOLZ } from "./lib/sites";
 
 const LOCAL_TOKEN_KEY = "schoolz_token";
 
@@ -52,6 +54,10 @@ async function refreshCachedToken(): Promise<string | null> {
 }
 
 export async function authHeader(): Promise<Record<string, string>> {
+  if (!ON_SCHOOLZ) {
+    const key = getSiteKey();
+    return key ? { Authorization: `Bearer ${key}` } : {};
+  }
   if (IS_SUPABASE_AUTH && supabase) {
     const token = cachedAccessToken === undefined ? await refreshCachedToken() : cachedAccessToken;
     return token ? { Authorization: `Bearer ${token}` } : {};
@@ -107,6 +113,11 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
       ...(init.headers ?? {}),
     };
     const res = await fetch(url, { ...init, headers });
+    if (!ON_SCHOOLZ) {
+      // Signed out from schoolz, or unused too long: this key is finished.
+      if (res.status === 401 && auth.Authorization) dropSiteKey(auth.Authorization.slice("Bearer ".length));
+      return res;
+    }
 
     // A cached token can go stale where a per-request getSession() couldn't
     // (a tab asleep past the token's expiry, waking before supabase-js has

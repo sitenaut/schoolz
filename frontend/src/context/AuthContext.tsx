@@ -1,5 +1,5 @@
 import { GENERIC_AUTH_FALLBACK, RESEND_FALLBACK, SIGN_UP_FALLBACK, friendlyAuthError } from "../lib/authErrors";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { trackEvent, trackMeasurement } from "../lib/track";
 import { API_URL, IS_SUPABASE_AUTH } from "../authConfig";
 import { supabase } from "../supabase";
@@ -8,6 +8,9 @@ import { errorDetail } from "../lib/errorDetail";
 import { ROUTER_BASENAME } from "../lib/i18n";
 import { endAllSiteSessions } from "../lib/siteSessions";
 import { hasStoredSession, recoverSession } from "../lib/sessionRecovery";
+import { ON_SCHOOLZ } from "../lib/sites";
+import { AuthContext, type AuthContextValue, type CurrentUser } from "./authContextValue";
+import { SiteAuthProvider } from "./SiteAuthProvider";
 
 function safeLocalStorage(): Storage | undefined {
   try {
@@ -23,49 +26,12 @@ const AUTH_TIMEOUT_MS = 8000;
 // How long signing out waits for our other sites to be signed out too.
 const SITES_SIGN_OUT_MS = 3000;
 
-type CurrentUser = {
-  id: string;
-  email: string;
-  username: string;
-  /** Super admin: every permission, and manages users/roles. */
-  is_admin: boolean;
-  permissions: string[];
-  auth_mode: string;
-  preferred_language?: string | null;
-  sign_in_method: "password" | "google";
-  // Two-step sign-in for admins (SZ-18, components/MfaGate.tsx).
-  mfa_required?: boolean;
-  mfa_passed?: boolean;
-  mfa_enforced?: boolean;
-  created_at: string | null;
-  // Set when this login belongs to a student (not a guardian) - see
-  // backend routers/student_accounts.py.
-  student_profile_id: string | null;
-  // Gradez's To do length, kept per account. Null until the person picks one.
-  todo_view?: "next" | "week" | null;
-};
-
-type AuthContextValue = {
-  user: CurrentUser | null;
-  loading: boolean;
-  /** True once the auth check has been stuck long enough that the UI
-   * should stop pretending it's still about to finish. */
-  authTimedOut: boolean;
-  error: string | null;
-  /** These resolve true once signed in; on failure they set `error` and resolve false. */
-  registerLocal: (email: string, username: string, password: string) => Promise<boolean>;
-  loginLocal: (usernameOrEmail: string, password: string) => Promise<boolean>;
-  loginWithGoogle: (returnTo?: string) => Promise<void>;
-  loginWithPasswordSupabase: (email: string, password: string) => Promise<boolean>;
-  registerWithPasswordSupabase: (email: string, password: string, returnTo?: string) => Promise<boolean>;
-  resendConfirmationEmailSupabase: (email: string, returnTo?: string) => Promise<boolean>;
-  logout: () => Promise<void>;
-  refresh: () => Promise<void>;
-};
-
-const AuthContext = createContext<AuthContextValue | null>(null);
-
+/** The account itself on schoolz, and a site's own limited sign-in elsewhere. */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  return ON_SCHOOLZ ? <SchoolzAuthProvider>{children}</SchoolzAuthProvider> : <SiteAuthProvider>{children}</SiteAuthProvider>;
+}
+
+function SchoolzAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [authTimedOut, setAuthTimedOut] = useState(false);

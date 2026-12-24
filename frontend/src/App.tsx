@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BrowserRouter, Route, Navigate, useLocation, useParams } from "react-router-dom";
+import { Route, Navigate, unstable_HistoryRouter as HistoryRouter, useLocation, useParams } from "react-router-dom";
 import { FaroRoutes } from "./lib/telemetry";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AppShell } from "./components/AppShell";
@@ -9,6 +9,8 @@ import { ROUTER_BASENAME } from "./lib/i18n";
 import { lazyPage, preloadWhenIdle } from "./lib/lazyPage";
 import { MySchoolsProvider } from "./lib/mySchools";
 import { IS_PRERENDER } from "./lib/prerenderReady";
+import { forgetDevice } from "./lib/localzFit";
+import { LOCALZ_LEFT, ON_SCHOOLZ, createSiteHistory } from "./lib/sites";
 import { ThemeProvider } from "./lib/theme";
 import { can, isStaff } from "./lib/permissions";
 import { MfaGate } from "./components/MfaGate";
@@ -36,6 +38,8 @@ const ProvidersPage = lazyPage(() => import("./pages/localz/providers/ProvidersP
 const ProviderPortalPage = lazyPage(() => import("./pages/localz/providers/ProviderPortalPage").then((m) => m.ProviderPortalPage));
 const ProviderRequestPage = lazyPage(() => import("./pages/localz/providers/ProviderRequestPage").then((m) => m.ProviderRequestPage));
 const ProviderListingPage = lazyPage(() => import("./pages/localz/providers/ProviderListingPage").then((m) => m.ProviderListingPage));
+const SiteSignInPage = lazyPage(() => import("./pages/SiteSignInPage").then((m) => m.SiteSignInPage));
+const SignedInPage = lazyPage(() => import("./pages/SiteSignInPage").then((m) => m.SignedInPage));
 const LocalzReviewPage = lazyPage(() => import("./pages/LocalzReviewPage").then((m) => m.LocalzReviewPage));
 const LocalzReviewDetailPage = lazyPage(() => import("./pages/LocalzReviewDetailPage").then((m) => m.LocalzReviewDetailPage));
 const LocalzListingAdminPage = lazyPage(() => import("./pages/LocalzListingAdminPage").then((m) => m.LocalzListingAdminPage));
@@ -207,7 +211,7 @@ function FocusRedirect() {
 export function Routed() {
   return (
     <FaroRoutes>
-      <Route path="/login" element={<LoginPage />} />
+      {ON_SCHOOLZ && <Route path="/login" element={<LoginPage />} />}
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -217,6 +221,9 @@ export function Routed() {
       <Route path="/kids/:studentId" element={<KidzRedirect />} />
       <Route path="/focus/*" element={<FocusRedirect />} />
       <Route element={<AppShell />}>
+        {/* Another of our sites signs in through schoolz (lib/siteSignIn.ts). */}
+        {!ON_SCHOOLZ && <Route path="/login" element={<SiteSignInPage />} />}
+        {!ON_SCHOOLZ && <Route path="/signed-in" element={<SignedInPage />} />}
         <Route path="/" element={<TodayPage />} />
         <Route path="/start" element={<PickSchoolsPage />} />
         <Route path="/lunch" element={<LunchPage />} />
@@ -287,6 +294,7 @@ export function Routed() {
           <Route path="/localz/providers/requests/:requestId" element={<ProviderRequestPage />} />
           <Route path="/localz/providers/listings/:serviceId" element={<ProviderListingPage />} />
           <Route path="/localz/:category" element={<LocalzCategoryPage />} />
+          <Route path="/localz/*" element={<Navigate to="/localz" replace />} />
         </Route>
         <Route path="/audit" element={<AuditShell pub />}>
           <Route index element={<AuditBySchoolPage />} />
@@ -350,10 +358,18 @@ function LegacySubmitRedirect() {
   return <Navigate to={wantsFile ? "/upload" : "/upload?kind=link"} replace />;
 }
 
+// One for the page: a second would fight over the back button.
+const HISTORY = createSiteHistory();
+
 export default function App() {
-  useEffect(() => preloadWhenIdle(NEXT_TAPS, IS_PRERENDER), []);
+  // "What am I eligible for?" answers remembered here before Localz moved:
+  // its own "Forget this device" can't reach them from another address.
+  useEffect(() => {
+    if (LOCALZ_LEFT) forgetDevice();
+  }, []);
+  useEffect(() => preloadWhenIdle(ON_SCHOOLZ ? NEXT_TAPS : [], IS_PRERENDER), []);
   return (
-    <BrowserRouter basename={ROUTER_BASENAME}>
+    <HistoryRouter basename={ROUTER_BASENAME} history={HISTORY}>
       <ThemeProvider>
         <ToastProvider>
           <AuthProvider>
@@ -363,6 +379,6 @@ export default function App() {
           </AuthProvider>
         </ToastProvider>
       </ThemeProvider>
-    </BrowserRouter>
+    </HistoryRouter>
   );
 }

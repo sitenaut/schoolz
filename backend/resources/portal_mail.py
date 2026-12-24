@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models import ProviderMembership, ResourceChangeRequest, ResourceOnboardingRequest, ResourceService, User
 from services import mailer
 from services.app_help import SITE
+from sites import page_url
 
 CODE_MINUTES = 15
 CODE_ATTEMPTS = 5
@@ -78,7 +79,7 @@ async def request_received(db: AsyncSession, req: ResourceOnboardingRequest) -> 
         body = (
             f"Thanks for sending {name}. We check every listing before it goes live and usually review within "
             "3 business days. We'll call the program's number to confirm it's you.\n\n"
-            f"You can see where it stands here:\n{SITE}/localz/providers/portal"
+            f"You can see where it stands here:\n{page_url('/localz/providers/portal')}"
         )
     mailer.queue(db, kind="portal.request_received", to=to, subject=subject, body=body + SIGN_OFF, user_id=user_id, ref=req.id)
 
@@ -91,7 +92,7 @@ async def request_decided(db: AsyncSession, req: ResourceOnboardingRequest) -> N
         return
     name = _name(req)
     note = f"\n\nFrom the reviewer: {req.decision_note}" if req.decision_note else ""
-    portal = f"{SITE}/localz/providers/portal"
+    portal = page_url("/localz/providers/portal")
     if req.status == "approved":
         subject = f"{name} is on Localz"
         body = (
@@ -118,7 +119,7 @@ async def change_decided(db: AsyncSession, change: ResourceChangeRequest) -> Non
     row = await db.get(ResourceService, change.service_id)
     if not to or row is None:
         return
-    page = f"{SITE}/localz/providers/listings/{row.id}"
+    page = page_url(f"/localz/providers/listings/{row.id}")
     note = f"\n\nFrom the reviewer: {change.note}" if change.note else ""
     if change.status == "approved":
         subject, body = f"Localz: your change to {row.name} is live", f"Your change to {row.name} is now on Localz.{note}"
@@ -195,7 +196,7 @@ def checkin(db: AsyncSession, to: str, user_id: str, listings: list[ResourceServ
     def confirmed(r: ResourceService) -> str:
         return f"last confirmed {r.last_assured_on:%B %-d, %Y}" if r.last_assured_on else "not confirmed yet"
 
-    lines = "\n".join(f"- {r.name} ({confirmed(r)}): {SITE}/localz/providers/listings/{r.id}" for r in listings)
+    lines = "\n".join(f"- {r.name} ({confirmed(r)}): {page_url(f'/localz/providers/listings/{r.id}')}" for r in listings)
     one = len(listings) == 1
     subject = f"Is {listings[0].name} still right on Localz?" if one else "Are your Localz listings still right?"
     body = (
