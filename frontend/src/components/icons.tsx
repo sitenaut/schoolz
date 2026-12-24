@@ -165,6 +165,12 @@ export const IconShield = ({ className }: P) => (
     <path d="m9 12 2 2 4-4" />
   </svg>
 );
+/** Campz: a tent with its door open. */
+export const IconTent = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} {...base} aria-hidden="true">
+    <path d="M10.5 3.5 21 20H3L13.5 3.5M12 12.5 8.5 20h7z" />
+  </svg>
+);
 export const IconPin = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} {...base} aria-hidden="true">
     <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />

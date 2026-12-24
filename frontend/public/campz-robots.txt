@@ -1,0 +1,17 @@
+# campz.sitenaut.com's robots.txt (nginx.conf.template serves it there).
+User-agent: *
+Allow: /
+# A query string is a copy of a plain page: see robots.txt.
+Disallow: /*?
+Disallow: /login
+Disallow: /signed-in
+Disallow: /es/login
+Disallow: /es/signed-in
+Disallow: /zh/login
+Disallow: /zh/signed-in
+Disallow: /ko/login
+Disallow: /ko/signed-in
+Disallow: /hi/login
+Disallow: /hi/signed-in
+
+Sitemap: https://campz.sitenaut.com/sitemap.xml

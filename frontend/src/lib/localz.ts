@@ -38,6 +38,8 @@ export type ResourceSummary = {
   closure?: { starts_on: string; ends_on: string; note: string | null } | null;
   /** A confidential location (a shelter): no address is ever sent. */
   location_confidential?: boolean;
+  /** A summer camp: its page is Campz's (lib/sites.ts:listingPath). */
+  is_camp?: boolean;
   /** Miles from the visitor's point, measured on the device (closest first). */
   distance_miles?: number;
   /** The next days it meets, for a monthly, every-other-week or seasonal schedule. */
@@ -78,8 +80,6 @@ export type ResourceDetail = ResourceSummary & {
   indexable?: boolean;
   /** A summer camp's season, ages, dates, price and registration (lib/camps.ts). */
   camp?: CampDetail | null;
-  /** A summer camp, with `camp` details or without (another source's camp has none). */
-  is_camp?: boolean;
   /** The state's and NJ 211's own records of this camp, merged into it. */
   other_records?: { source: string; name: string; description: string | null; source_url: string | null }[];
 };

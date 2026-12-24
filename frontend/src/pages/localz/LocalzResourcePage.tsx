@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SeoHead } from "../../components/SeoHead";
 import { IconAlert, IconChevronLeft, IconClock, IconLink, IconMail, IconPhone, IconPin } from "../../components/icons";
@@ -7,6 +7,8 @@ import { LOCALE } from "../../lib/i18n";
 import { type ResourceDetail, categoryByKey, confirmedLabel, fetchResource, isFree, mapsHref, telHref } from "../../lib/localz";
 import { describe, fitFor, useLocalzFit } from "../../lib/localzFit";
 import { usePrerenderReady } from "../../lib/prerenderReady";
+import { goToNext } from "../../lib/safeNext";
+import { HOME, ON_CAMPZ, listingPath } from "../../lib/sites";
 import { countVisit, listingVisitPath } from "../../lib/visits";
 import { FitNote } from "./FitNote";
 import { ClosureNote } from "./ClosureNote";
@@ -44,6 +46,7 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
   const [error, setError] = useState(false);
   const answers = useLocalzFit()?.answers ?? null;
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
 
   useEffect(() => {
     if (!resourceId) return;
@@ -52,10 +55,11 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
     // listing says which it is. One that fails to load still counts.
     fetchResource(resourceId)
       .then((listing) => {
-        if (listing && listing.id !== resourceId) {
-          // Merged into another listing: open that one at its own address,
-          // which counts the visit.
-          navigate(`/localz/r/${listing.id}`, { replace: true });
+        if (listing && listingPath(listing) !== pathname) {
+          // Merged into another listing, or a camp whose page is on Campz:
+          // open it at its own address, which counts the visit. The query
+          // goes along, so our own render still says it is one.
+          goToNext(listingPath(listing) + search, navigate);
           return;
         }
         setR(listing);
@@ -65,7 +69,7 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
         setError(true);
         countVisit(listingVisitPath(null));
       });
-  }, [resourceId, navigate]);
+  }, [resourceId, pathname, search, navigate]);
   usePrerenderReady(r !== undefined || error);
 
   if (error) return <p className="note">{t("Couldn't load this just now. Try again in a moment.")}</p>;
@@ -73,7 +77,7 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
   if (r === null)
     return (
       <p className="note">
-        {t("This listing isn't available any more.")} <Link to="/localz">{t("See all kinds of help")}</Link>
+        {t("This listing isn't available any more.")} <Link to={HOME}>{ON_CAMPZ ? t("See all camps") : t("See all kinds of help")}</Link>
       </p>
     );
 
@@ -91,14 +95,14 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
   return (
     <article className="localz-detail">
       <SeoHead
-        title={`${r.name}${org ? ` · ${org}` : ""} · Localz`}
+        title={`${r.name}${org ? ` · ${org}` : ""} · ${ON_CAMPZ ? "Campz" : "Localz"}`}
         description={r.description ?? t("Hours, phone number and how to get help.")}
-        path={`/localz/r/${r.id}`}
+        path={listingPath(r)}
         noindex={r.indexable === false}
       />
-      <Link className="localz-back-link" to={category ? `/localz/${category.key}` : "/localz"}>
+      <Link className="localz-back-link" to={ON_CAMPZ || !category ? HOME : `/localz/${category.key}`}>
         <IconChevronLeft />
-        {category ? t(category.label) : t("All kinds of help")}
+        {ON_CAMPZ ? t("All camps") : category ? t(category.label) : t("All kinds of help")}
       </Link>
       <h2>{r.name}</h2>
       {org && <div className="localz-card-org">{org}</div>}

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-vi.mock("../authConfig", () => ({ API_URL: "http://api.test", IS_SUPABASE_AUTH: false }));
+vi.mock("../authConfig", () => ({ API_URL: "http://api.test", IS_SUPABASE_AUTH: false, GA_MEASUREMENT_ID: "", GA_CAMPZ_MEASUREMENT_ID: "" }));
 vi.mock("../supabase", () => ({ supabase: null }));
 vi.mock("../lib/track", () => ({ trackEvent: () => {}, trackMeasurement: () => {} }));
 

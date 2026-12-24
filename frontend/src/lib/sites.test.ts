@@ -2,25 +2,31 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { localzPage } from "../../localzPage";
-import { type Sites, canonicalUrl, createSiteHistory, hrefFor, movedTo, originsFrom, pathAt, siteFromHost } from "./sites";
+import { SITE_PAGES, sitePage } from "../../sitePages";
+import { type Sites, canonicalUrl, createSiteHistory, hrefFor, listingPath, movedTo, originsFrom, pathAt, sharedCookieDomain, siteFromHost } from "./sites";
 
 const origin = originsFrom("https://schoolz.sitenaut.com");
 const before: Sites = { here: "schoolz", live: new Set(), origin };
 const schoolz: Sites = { here: "schoolz", live: new Set(["localz"]), origin };
 const localz: Sites = { here: "localz", live: new Set(["localz"]), origin };
+// Once Campz has moved too.
+const both = new Set(["localz", "campz"]);
+const campz: Sites = { here: "campz", live: both, origin };
+const localzAfter: Sites = { here: "localz", live: both, origin };
+const schoolzAfter: Sites = { here: "schoolz", live: both, origin };
 
 describe("which site, and where each one is", () => {
   it("reads the site from the address", () => {
     expect(siteFromHost("localz.sitenaut.com")).toBe("localz");
     expect(siteFromHost("localz.localhost")).toBe("localz");
+    expect(siteFromHost("campz.sitenaut.com")).toBe("campz");
     for (const host of ["schoolz.sitenaut.com", "localhost", "schoolz-web.internal"]) expect(siteFromHost(host)).toBe("schoolz");
   });
 
   it("finds both origins from either", () => {
-    expect(origin).toEqual({ schoolz: "https://schoolz.sitenaut.com", localz: "https://localz.sitenaut.com" });
-    expect(originsFrom("https://localz.sitenaut.com")).toEqual(origin);
-    const local = { schoolz: "http://localhost:5173", localz: "http://localz.localhost:5173" };
+    expect(origin).toEqual({ schoolz: "https://schoolz.sitenaut.com", localz: "https://localz.sitenaut.com", campz: "https://campz.sitenaut.com" });
+    for (const url of Object.values(origin)) expect(originsFrom(url)).toEqual(origin);
+    const local = { schoolz: "http://localhost:5173", localz: "http://localz.localhost:5173", campz: "http://campz.localhost:5173" };
     expect(originsFrom("http://localhost:5173")).toEqual(local);
     expect(originsFrom("http://localz.localhost:5173")).toEqual(local);
     expect(originsFrom("http://frontend:3000").schoolz).toBe("http://frontend:3000");
@@ -55,6 +61,53 @@ describe("links", () => {
       expect(canonicalUrl("/localz/food", "en", sites)).toBe("https://localz.sitenaut.com/food");
       expect(canonicalUrl("/schools/x", "es", sites)).toBe("https://schoolz.sitenaut.com/es/schools/x");
     }
+  });
+});
+
+describe("Campz, which takes the camp pages out of Localz", () => {
+  it("changes nothing until it moves", () => {
+    expect(hrefFor("/localz/camps", "en", localz)).toBe("/camps");
+    expect(hrefFor("/localz/camps", "en", schoolz)).toBe("https://localz.sitenaut.com/camps?from=schoolz");
+    expect(listingPath({ id: "abc", is_camp: true }, localz)).toBe("/localz/r/abc");
+    expect(canonicalUrl("/localz/camps", "en", localz)).toBe("https://localz.sitenaut.com/camps");
+  });
+
+  it("is where every other site links for camps, and for nothing else", () => {
+    expect(hrefFor("/localz/camps", "en", schoolzAfter)).toBe("https://campz.sitenaut.com/?from=schoolz");
+    expect(hrefFor("/localz/camps/r/abc", "es", localzAfter)).toBe("https://campz.sitenaut.com/es/r/abc?from=localz");
+    expect(hrefFor("/localz/campsite", "en", localzAfter)).toBe("/campsite");
+    expect(hrefFor("/localz/food", "en", localzAfter)).toBe("/food");
+    expect(canonicalUrl("/localz/camps/r/abc", "en", localzAfter)).toBe("https://campz.sitenaut.com/r/abc");
+    expect(canonicalUrl("/localz/food", "en", campz)).toBe("https://localz.sitenaut.com/food");
+  });
+
+  it("has short addresses of its own, and leaves for the rest", () => {
+    expect(hrefFor("/localz/camps", "en", campz)).toBe("/");
+    expect(hrefFor("/localz/camps/r/abc", "zh", campz)).toBe("/zh/r/abc");
+    expect(hrefFor("/login?next=%2Flocalz%2Fcamps", "en", campz)).toBe("/login?next=%2Flocalz%2Fcamps");
+    expect(hrefFor("/localz", "en", campz)).toBe("https://localz.sitenaut.com/?from=campz");
+    expect(hrefFor("/", "en", campz)).toBe("https://schoolz.sitenaut.com/?from=campz");
+    expect(["/", "/r/abc", "/login", "/nothing"].map((a) => pathAt(a, campz))).toEqual(["/localz/camps", "/localz/camps/r/abc", "/login", "/localz/camps/nothing"]);
+    for (const address of ["/", "/r/abc", "/login"]) expect(movedTo(address, campz)).toBeNull();
+  });
+
+  it("gets the camps' old addresses", () => {
+    expect(movedTo("/camps?x=1", localzAfter)).toBe("https://campz.sitenaut.com/?x=1&from=localz");
+    expect(movedTo("/localz/camps", schoolzAfter)).toBe("https://campz.sitenaut.com/?from=schoolz");
+  });
+
+  it("owns a camp's page and no other listing's", () => {
+    expect(listingPath({ id: "abc", is_camp: true }, localzAfter)).toBe("/localz/camps/r/abc");
+    expect(listingPath({ id: "abc", is_camp: true }, campz)).toBe("/localz/camps/r/abc");
+    expect(listingPath({ id: "abc", is_camp: false }, campz)).toBe("/localz/r/abc");
+    expect(listingPath({ id: "abc" }, localzAfter)).toBe("/localz/r/abc");
+  });
+});
+
+describe("a cookie all of our sites can read", () => {
+  it("is set on their shared parent, and nowhere wider or on localhost", () => {
+    for (const site of ["schoolz", "localz", "campz"]) expect(sharedCookieDomain(`${site}.sitenaut.com`)).toBe("sitenaut.com");
+    for (const host of ["localhost", "campz.localhost", "schoolz-web.internal", "schoolz.fly.dev.example.com", "schoolz.com"]) expect(sharedCookieDomain(host)).toBeNull();
   });
 });
 
@@ -115,17 +168,19 @@ describe("the move itself", () => {
 
   it("is switched on in all three places or none", () => {
     const fly = read("fly.toml");
-    const links = /VITE_LIVE_SITES = "([^"]*)"/.exec(fly)![1].split(",").includes("localz");
-    const server = /LOCALZ_ORIGIN = "([^"]*)"/.exec(fly)![1];
-    const api = /key="localz",[\s\S]*?live=(True|False)/.exec(read("../backend/sites.py"))![1] === "True";
-    expect([links, server !== "", api]).toEqual([api, api, api]);
-    if (server) expect(server).toBe(origin.localz);
+    for (const site of SITE_PAGES) {
+      const links = /VITE_LIVE_SITES = "([^"]*)"/.exec(fly)![1].split(",").includes(site);
+      const server = new RegExp(`${site.toUpperCase()}_ORIGIN = "([^"]*)"`).exec(fly)![1];
+      const api = new RegExp(`key="${site}",[\\s\\S]*?live=(True|False)`).exec(read("../backend/sites.py"))![1] === "True";
+      expect([links, server !== "", api]).toEqual([api, api, api]);
+      if (server) expect(server).toBe(origin[site]);
+    }
   });
 
-  it("gives Localz a page with its own name and icons", () => {
-    const page = localzPage(read("index.html"));
-    expect(page).toContain("· Localz</title>");
-    expect(page).toContain('href="/localz.webmanifest"');
+  it.each([["localz", "Localz"], ["campz", "Campz"]] as const)("gives %s a page with its own name and icons", (site, name) => {
+    const page = sitePage(site, read("index.html"));
+    expect(page).toContain(`· ${name}</title>`);
+    expect(page).toContain(`href="/${site}.webmanifest"`);
     expect(page).not.toMatch(/schoolz|favicon|site\.webmanifest/);
   });
 });

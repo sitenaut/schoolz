@@ -167,8 +167,10 @@ services:
       # name; prod sets this to http://schoolz-api.internal:8000 instead.
       BACKEND_INTERNAL_URL: http://backend:8000
       # LIVE_SITES=localz LOCALZ_ORIGIN=http://localz.localhost:5173 tries
-      # Localz on its own address locally.
+      # Localz on its own address locally; Campz the same way
+      # (LIVE_SITES=localz,campz and CAMPZ_ORIGIN).
       LOCALZ_ORIGIN: ${LOCALZ_ORIGIN:-}
+      CAMPZ_ORIGIN: ${CAMPZ_ORIGIN:-}
     depends_on:
       - backend
     ports:

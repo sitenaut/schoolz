@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { IconExit, IconMessage, IconPhone } from "../../components/icons";
 import { HELP_NOW, helpLineHref, quickExit } from "../../lib/localz";
+import { ON_CAMPZ } from "../../lib/sites";
 
 /** Wraps every Localz page: the "Need help right now?" lines stay on screen,
  * every number visible (they wrap, never scroll out of sight), and Quick
@@ -10,13 +11,15 @@ import { HELP_NOW, helpLineHref, quickExit } from "../../lib/localz";
  * Back. Inside AppShell, which switches its nav to Localz's.
  *
  * Not on the provider pages: they're for people running a program, and Esc
- * there would throw away a half-filled form. */
+ * there would throw away a half-filled form. Nor on Campz: looking for a
+ * summer camp is nothing to hide, and Esc leaving the site would surprise. */
 export function LocalzLayout() {
   const { t } = useTranslation();
-  const forProviders = useLocation().pathname.startsWith("/localz/providers");
+  const { pathname } = useLocation();
+  const plain = ON_CAMPZ || pathname.startsWith("/localz/providers");
 
   useEffect(() => {
-    if (forProviders) return;
+    if (plain) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       // Esc already means "close" in a dialog and "clear" in a text box.
@@ -27,11 +30,11 @@ export function LocalzLayout() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [forProviders]);
+  }, [plain]);
 
   return (
     <div className="localz">
-      {!forProviders && (
+      {!plain && (
         <section className="localz-helpnow" aria-label={t("Need help right now?")}>
           <div className="localz-helpnow-head">
             <span className="localz-helpnow-title">{t("Need help right now?")}</span>

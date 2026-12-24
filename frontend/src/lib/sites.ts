@@ -14,9 +14,18 @@ import { SITE_URL } from "./site";
  * food page in a <Link>, in the visit counter and in the stored crawler
  * pages. Only here, at the edge, does a name become an address:
  * `localz.sitenaut.com/food` once Localz has moved, `/localz/food` until then. */
-export type SiteKey = "schoolz" | "localz";
+export type SiteKey = "schoolz" | "localz" | "campz";
 
-export const SITE_NAME: Record<SiteKey, string> = { schoolz: "schoolz", localz: "Localz" };
+export const SITE_NAME: Record<SiteKey, string> = { schoolz: "schoolz", localz: "Localz", campz: "Campz" };
+
+/** Where each site's pages sit among the app's names, narrowest first: the
+ * camp pages are Localz's until Campz takes them. The API does the same
+ * (backend/sites.py:_AREAS). */
+const AREAS: [site: SiteKey, area: RegExp][] = [
+  ["campz", /^\/localz\/camps(?=[/?#]|$)/],
+  ["localz", /^\/localz(?=[/?#]|$)/],
+];
+const ROOT: Record<SiteKey, string> = { schoolz: "", localz: "/localz", campz: "/localz/camps" };
 
 export type Sites = {
   /** The site this page was loaded on. */
@@ -27,17 +36,18 @@ export type Sites = {
 };
 
 export function siteFromHost(hostname: string): SiteKey {
-  return hostname.toLowerCase().startsWith("localz.") ? "localz" : "schoolz";
+  return (/^(localz|campz)\./.exec(hostname.toLowerCase())?.[1] as SiteKey | undefined) ?? "schoolz";
 }
 
-/** Each site's origin, from either one's: `https://schoolz.x` and
+/** Each site's origin, from any one's: `https://schoolz.x` and
  * `https://localz.x`, or `http://localhost:5173` and `http://localz.localhost:5173`. */
 export function originsFrom(anyOrigin: string): Record<SiteKey, string> {
-  if (!anyOrigin) return { schoolz: "", localz: "" };
+  if (!anyOrigin) return { schoolz: "", localz: "", campz: "" };
   const url = new URL(anyOrigin);
-  const parent = url.host.replace(/^(schoolz|localz)\./, "");
+  const parent = url.host.replace(/^(schoolz|localz|campz)\./, "");
   const named = parent !== url.host && !/^localhost(:|$)/.test(parent);
-  return { schoolz: `${url.protocol}//${named ? "schoolz." : ""}${parent}`, localz: `${url.protocol}//localz.${parent}` };
+  const on = (prefix: string) => `${url.protocol}//${prefix}${parent}`;
+  return { schoolz: on(named ? "schoolz." : ""), localz: on("localz."), campz: on("campz.") };
 }
 
 const SITES: Sites = {
@@ -51,6 +61,16 @@ export const SITE: SiteKey = SITES.here;
  * holds its own limited sign-in (lib/siteSignIn.ts), which the API refuses
  * for all of those. */
 export const ON_SCHOOLZ = SITE === "schoolz";
+/** This site's public address. */
+export const SITE_ORIGIN = SITES.origin[SITE];
+
+/** What a cookie all of our sites can read is set on ("sitenaut.com"), or
+ * null where there is no such parent (localhost, a preview). */
+export function sharedCookieDomain(host: string = typeof window === "undefined" ? "" : window.location.hostname): string | null {
+  const parent = /^(?:schoolz|localz|campz)\.([^.]+\.[^.]+)$/.exec(host)?.[1];
+  return parent ?? null;
+}
+
 /** Which of our sites a referrer's host is, if any. */
 export function siteAtHost(hostname: string, sites: Sites = SITES): SiteKey | null {
   const keys = Object.keys(sites.origin) as SiteKey[];
@@ -60,19 +80,25 @@ export function siteAtHost(hostname: string, sites: Sites = SITES): SiteKey | nu
 /** Localz is at its own address, and this isn't it. */
 export const LOCALZ_LEFT = ON_SCHOOLZ && SITES.live.has("localz");
 /** Where "home" is on this site. */
-export const HOME = ON_SCHOOLZ ? "/" : "/localz";
+export const HOME = ROOT[SITE] || "/";
+/** On Campz: its own look, menu and measurements. */
+export const ON_CAMPZ = SITE === "campz";
 
-const LOCALZ = /^\/localz(?=[/?#]|$)/;
 // Pages every site has at the same address.
 const EVERYWHERE = /^\/(login|signed-in)\/?(?=[?#]|$)/;
 
+/** The site with the page: the narrowest one that has moved, or is this one. */
+function ownerOf(path: string, sites: Sites, here: SiteKey | null): SiteKey {
+  return AREAS.find(([site, area]) => area.test(path) && (site === here || sites.live.has(site)))?.[0] ?? "schoolz";
+}
+
 function siteOf(path: string, sites: Sites): SiteKey {
-  if (LOCALZ.test(path)) return sites.here === "localz" || sites.live.has("localz") ? "localz" : "schoolz";
-  return sites.here === "localz" && EVERYWHERE.test(path) ? "localz" : "schoolz";
+  return EVERYWHERE.test(path) ? sites.here : ownerOf(path, sites, sites.here);
 }
 
 function addressOn(site: SiteKey, path: string, lang: Lang): string {
-  const short = site === "localz" ? path.replace(LOCALZ, "") : path;
+  // Sign-in has the same address everywhere, so there's nothing to take off.
+  const short = path.startsWith(ROOT[site]) ? path.slice(ROOT[site].length) : path;
   return localizedPath(short.startsWith("/") ? short : `/${short}`, lang);
 }
 
@@ -95,14 +121,21 @@ export function hrefFor(path: string, lang: Lang = CURRENT_LANG, sites: Sites = 
 
 /** The one address search engines should know a page by. */
 export function canonicalUrl(path: string, lang: Lang, sites: Sites = SITES): string {
-  const site = LOCALZ.test(path) && sites.live.has("localz") ? "localz" : "schoolz";
+  const site = ownerOf(path, sites, null);
   return sites.origin[site] + addressOn(site, path, lang);
 }
 
 /** The app's name for the page at `address` (a path, no language prefix). */
 export function pathAt(address: string, sites: Sites = SITES): string {
-  if (sites.here === "schoolz" || EVERYWHERE.test(address) || LOCALZ.test(address)) return address;
-  return address === "/" ? "/localz" : `/localz${address}`;
+  if (sites.here === "schoolz" || EVERYWHERE.test(address) || AREAS.some(([, area]) => area.test(address))) return address;
+  return ROOT[sites.here] + (address === "/" ? "" : address);
+}
+
+/** A Localz listing's page. A summer camp's is Campz's once Campz has moved,
+ * and a name of its own is what says so (backend/sites.py:listing_path). */
+export function listingPath(listing: { id: string; is_camp?: boolean }, sites: Sites = SITES): string {
+  const onCampz = listing.is_camp && (sites.here === "campz" || sites.live.has("campz"));
+  return `${onCampz ? ROOT.campz : ROOT.localz}/r/${listing.id}`;
 }
 
 /** Where to go instead, when this page now lives on another site. nginx

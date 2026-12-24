@@ -1,20 +1,20 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { localzPage } from "./localzPage";
+import { SITE_PAGES, sitePage } from "./sitePages";
 
 // The same build answers for every site; nginx picks the page by address.
-const localzHtml: Plugin = {
-  name: "localz-html",
+const siteHtml: Plugin = {
+  name: "site-html",
   enforce: "post",
   generateBundle(_, bundle) {
     const page = bundle["index.html"];
-    if (page?.type !== "asset") return this.error("no index.html to make localz.html from");
-    this.emitFile({ type: "asset", fileName: "localz.html", source: localzPage(String(page.source)) });
+    if (page?.type !== "asset") return this.error("no index.html to make the other sites' pages from");
+    for (const site of SITE_PAGES) this.emitFile({ type: "asset", fileName: `${site}.html`, source: sitePage(site, String(page.source)) });
   },
 };
 
 export default defineConfig({
-  plugins: [react(), localzHtml],
+  plugins: [react(), siteHtml],
   build: {
     rollupOptions: {
       output: {

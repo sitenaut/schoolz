@@ -289,6 +289,8 @@ export function Routed() {
           <Route path="/localz" element={<LocalzHomePage />} />
           <Route path="/localz/r/:resourceId" element={<LocalzResourcePage />} />
           <Route path="/localz/camps" element={<LocalzCampsPage />} />
+          <Route path="/localz/camps/r/:resourceId" element={<LocalzResourcePage />} />
+          <Route path="/localz/camps/*" element={<Navigate to="/localz/camps" replace />} />
           <Route path="/localz/providers" element={<ProvidersPage />} />
           <Route path="/localz/providers/portal" element={<ProviderPortalPage />} />
           <Route path="/localz/providers/requests/:requestId" element={<ProviderRequestPage />} />

@@ -22,7 +22,7 @@ from resources import camps, portal
 from resources.portal_mail import SIGN_OFF
 from scheduler.registry import register_job
 from services import mailer
-from sites import page_url
+from sites import camps_site_name, listing_path, page_url
 
 # Ask a day ahead: popular camps fill on the morning registration opens.
 OPENS_AHEAD_DAYS = 1
@@ -59,7 +59,7 @@ def _line(service: ResourceService, details: CampDetails, opens: bool, posted: b
         parts.append(f"registration {'opens' if when >= day else 'opened'} {when.strftime('%A, %B')} {when.day}")
     if posted:
         parts.append(f"summer {details.season_year} details are posted")
-    return f"- {service.name}{where}, {' and '.join(parts)}: {page_url(f'/localz/r/{service.id}')}"
+    return f"- {service.name}{where}, {' and '.join(parts)}: {page_url(listing_path(service.id, is_camp=True))}"
 
 
 async def queue_reminders(db: AsyncSession, day: date) -> dict:
@@ -85,7 +85,7 @@ async def queue_reminders(db: AsyncSession, day: date) -> dict:
             reminder.season_year = details.season_year
     for (user_id, email), lines in due.items():
         body = (
-            "Hello,\n\nSummer camps you asked Localz to remind you about:\n\n"
+            f"Hello,\n\nSummer camps you asked {camps_site_name()} to remind you about:\n\n"
             + "\n".join(lines)
             + "\n\nTo stop a reminder, open the camp's page and tap \"Reminder on - tap to stop\"."
             + f"\n\nAll your camp reminders:\n{page_url('/localz/camps')}"

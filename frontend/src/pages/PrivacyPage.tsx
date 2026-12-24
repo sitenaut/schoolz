@@ -26,7 +26,7 @@ export function PrivacyPage() {
         path="/privacy"
       />
       <h2>Privacy &amp; cookies</h2>
-      <p className="note">Last updated December 23, 2026.</p>
+      <p className="note">Last updated December 24, 2026.</p>
 
       <p>
         schoolz ("we", "us") helps parents and guardians in South Jersey keep up with their kids' schools, and
@@ -118,6 +118,11 @@ export function PrivacyPage() {
               Remembers your display preferences between visits. If you're signed in, your language is also saved
               to your account, so it follows you to your other devices.
             </td>
+          </tr>
+          <tr>
+            <td>Your choice to turn Google Analytics off, if you make it (below)</td>
+            <td>A cookie holding only that choice, shared by our sites on sitenaut.com</td>
+            <td>So turning it off once turns it off on every one of our sites, on this device.</td>
           </tr>
           <tr>
             <td>Your sign-in to Localz, if you use one</td>

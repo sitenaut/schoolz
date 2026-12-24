@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { IconClock, IconPhone, IconPin } from "../../components/icons";
 import { type ResourceSummary, telHref } from "../../lib/localz";
 import type { Fit } from "../../lib/localzFit";
+import { listingPath } from "../../lib/sites";
 import { FitNote } from "./FitNote";
 import { ClosureNote } from "./ClosureNote";
 import { ProgramNotes, deliveryLabel } from "./ProgramNotes";
@@ -18,7 +19,7 @@ export function ResourceCard({ r, fit }: { r: ResourceSummary; fit?: Fit | null 
   const where = [place, away, online && t(online)].filter(Boolean).join(" · ");
   return (
     <article className={`localz-card${fit?.level === "yes" ? " fits" : ""}`}>
-      <Link className="localz-card-title" to={`/localz/r/${r.id}`}>
+      <Link className="localz-card-title" to={listingPath(r)}>
         {r.name}
       </Link>
       {org && <div className="localz-card-org">{org}</div>}
@@ -54,7 +55,7 @@ export function ResourceCard({ r, fit }: { r: ResourceSummary; fit?: Fit | null 
             {r.phone}
           </a>
         )}
-        <Link className="btn ghost" to={`/localz/r/${r.id}`}>
+        <Link className="btn ghost" to={listingPath(r)}>
           {t("Details")}
         </Link>
         {!r.complete && <span className="localz-card-note">{t("Call to confirm details")}</span>}

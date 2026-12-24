@@ -158,7 +158,7 @@ never see it twice. Emails link to the site they are about.
 - **`backend/sites.py:page_url`** does the same for emails, the assistant's
   links, sitemaps and renders. Build a Localz link with it, never by hand.
 - **`frontend/nginx.conf.template`** serves each site's page (`localz.html` is
-  `index.html` with Localz's name and icons, made by `localzPage.ts`),
+  `index.html` with Localz's name and icons, made by `sitePages.ts`),
   robots.txt and sitemap, and sends old addresses on.
 - **Monitoring** hides which listing is open at both addresses:
   `/localz/r/<id>` and `/r/<id>`.
@@ -174,6 +174,26 @@ never see it twice. Emails link to the site they are about.
    agree. The privacy page and guide change in that PR.
 
 Undoing step 3 puts everything back without touching DNS.
+
+### Moving Campz
+
+The camps page keeps its name inside the app, `/localz/camps`, and shows on
+the narrowest site that has moved: Campz, else Localz, else schoolz.
+
+- **A camp's own page** gets a second name, `/localz/camps/r/<id>`, because
+  `/localz/r/<id>` doesn't say whether a listing is a camp. `listingPath`
+  (`listing_path` in the API) picks the name, and a camp opened at the old one
+  sends itself on: nginx can't tell, so it can't redirect.
+- **Its look:** Localz's pages in violet (`data-site="campz"`), with a menu of
+  its own and without the crisis lines and Quick exit.
+- **Its analytics** wait for a measurement ID, `VITE_GA_CAMPZ_MEASUREMENT_ID`.
+
+The switch, in one PR: `live` for `campz` in `backend/sites.py`,
+`VITE_LIVE_SITES = "localz,campz"`, `CAMPZ_ORIGIN` and the measurement ID in
+`frontend/fly.toml`. In the same PR: take `_CAMP_REMINDERS` off Localz's
+routes, and change the privacy page, guide and visit report. In Google
+Analytics, turn **Enhanced measurement off** for Campz's property: its
+outbound-click event would send the address of the camp someone chose.
 
 ### Old addresses
 
@@ -209,10 +229,12 @@ Gradez.
 - **Each site's Google cookie is its own** (`cookie_domain: "none"`). By
   default gtag sets it for all of `sitenaut.com`, which would tie one
   person's visits together across sites and send the cookie to Localz and
-  Gradez too.
-- **Turning analytics off covers every site.** The opt-out is saved per
-  address today, so it becomes a small cookie shared by `sitenaut.com` that
-  holds only that choice.
+  Gradez too. Campz's is set that way; schoolz's still has to change, in the
+  PR that moves Campz.
+- **Turning analytics off covers every site.** The opt-out is a small cookie
+  shared by `sitenaut.com` that holds only that choice
+  (`lib/analytics.ts:writeOptOutCookie`). It shipped before Campz moved, so a
+  choice saved per address had time to move into it.
 
 The `team` flag is saved per address, so a staff sign-in sets it on each site,
 and `?internal=1` works on all of them.
@@ -238,7 +260,7 @@ Each step ships alone and can be undone alone.
 | 0 | Cloudflare: the Localz redirect becomes a 302 | the live address answers 302 |
 | 1 (built) | Sign-in handoff, site keys, the list in Account → Security. Each site stays off in prod (`live` in `backend/sites.py`) until its own step | tests show each key is refused outside its own list |
 | 2 (built) | Site switching, and Localz on its own address | old links land, old visitors don't loop |
-| 3 | Campz, after the duplicate camps are merged | reminders work from Campz |
+| 3 (built, switched off) | Campz, after the duplicate camps are merged | reminders work from Campz |
 | 4 | Eventz | `/local` lands there |
 | 5 | Gradez, with the confirmation and every side door closed | a schoolz sign-in is refused on all schoolwork routes |
 
