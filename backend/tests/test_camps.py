@@ -223,6 +223,18 @@ async def test_a_listing_its_provider_keeps_or_a_reviewer_hid_is_never_merged():
     assert (await _listing(claimed)).status == "active" and (await _listing(hidden)).status == "hidden"
 
 
+async def test_a_merged_listing_a_reviewer_hides_stays_hidden():
+    theirs = await _other_listing()
+    record = _record(merges=[await _ref(theirs)])
+    await _load([record])
+    async with database.SessionLocal() as db:
+        await db.execute(update(ResourceService).where(ResourceService.id == theirs).values(status="hidden"))
+        await db.commit()
+    for merges in (record["merges"], []):
+        await _load([{**record, "merges": merges}])
+        assert (await _listing(theirs)).status == "hidden"
+
+
 async def test_details_once_put_on_another_sources_listing_move_to_our_own():
     """The first loader attached a record to a listing with a matching name."""
     theirs = await _other_listing()

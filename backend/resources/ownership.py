@@ -32,9 +32,6 @@ HIDDEN = "hidden"
 # (resources/camps.py); like a hidden listing, a refresh leaves it alone.
 MERGED = "merged"
 
-# A source's refresh never puts these back on show.
-TAKEN_DOWN = (HIDDEN, MERGED)
-
 
 def is_managed(row: ResourceService) -> bool:
     return bool(row.provider_owned_fields) or row.address_kind == "confidential"

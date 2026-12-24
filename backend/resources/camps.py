@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import CampDetails, CampReminder, ProviderMembership, ResourceService
@@ -277,10 +277,14 @@ async def _merge(db: AsyncSession, records: list[dict], listing_ids: dict[str, s
             summary["merged"] += 1
             await _move_reminders(db, row.id, target_id)
     released = await db.execute(
-        select(ResourceService).where(ResourceService.status == ownership.MERGED, ResourceService.id.not_in(merged))
+        select(ResourceService).where(
+            or_(ResourceService.status == ownership.MERGED, ResourceService.merged_into_id.is_not(None)),
+            ResourceService.id.not_in(merged),
+        )
     )
     for row in released.scalars():
-        row.status = "inactive" if row.source == SOURCE else "active"
+        if row.status != ownership.HIDDEN:  # hidden after it was merged
+            row.status = "inactive" if row.source == SOURCE else "active"
         row.merged_into_id = None
         summary["unmerged"] += 1
 
