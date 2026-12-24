@@ -170,6 +170,24 @@ async def test_providers_go_inactive_after_two_complete_passes_without_them(only
 
 
 @pytest.mark.anyio
+async def test_a_merged_listing_stays_merged_when_its_record_is_read_again(only_test_records):
+    """The camp list merged it into another listing: the weekly pass must not
+    put the duplicate back, whether or not the record changed."""
+    await _run(CFG, client=FakeChildCareNJ({"Camden": [CENTER], "Salem": [CAMP]}))
+    async with database.SessionLocal() as db:
+        await db.execute(
+            update(ResourceService)
+            .where(ResourceService.source == childcarenj.SOURCE, ResourceService.source_record_id == "900003")
+            .values(status="merged")
+        )
+        await db.commit()
+    for record in (CAMP, dict(CAMP, ProgramName="Renamed Camp")):
+        summary = await _run(CFG, client=FakeChildCareNJ({"Camden": [CENTER], "Salem": [record]}))
+        assert summary["reactivated"] == 0
+        assert (await _rows())["900003"].status == "merged"
+
+
+@pytest.mark.anyio
 async def test_a_failed_county_or_a_refusal_marks_nothing_missing(only_test_records):
     await _run(CFG, client=FakeChildCareNJ({"Camden": [CENTER, HOME]}))
 

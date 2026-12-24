@@ -8,15 +8,17 @@ list, like source `localz`: nothing here fetches a page.
 
 `load()` runs as the `resources.camps` job:
 
-- A program ChildCareNJ or NJ 211 already lists as a camp (same name, same
-  town or ZIP) gets its details attached to that listing; the listing stays
-  theirs and keeps their fields.
-- Any other program becomes our own listing, `source="camps"`, written
-  through `ownership.apply_source_fields`, so a field a provider took over
-  in the portal is never overwritten, and a hidden listing stays hidden.
-- The file is the whole list, so a program that left it is retired: our own
-  listing goes inactive (unless a provider manages it) and details attached
-  to someone else's listing are removed.
+- Every program is our own listing, `source="camps"`, written through
+  `ownership.apply_source_fields`, so a field a provider took over in the
+  portal is never overwritten, and a hidden listing stays hidden.
+- A record's `merges` names the other listings of the same camp, as
+  `<source>:<source_record_id>`: ChildCareNJ's or NJ 211's, or one of ours
+  under a key the list no longer has. Those are merged into the camp's
+  listing, and their pages open it. Only what the list names is merged. A
+  name match alone once put four camps' details on another program's
+  listing; it's now only reported (`possible_duplicates`).
+- The file is the whole list, so a program that left it is retired, and a
+  listing no record names any more goes back to how its source has it.
 - An unchanged program is skipped by its content hash.
 """
 from __future__ import annotations
@@ -24,16 +26,17 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import defaultdict
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import CampDetails, ResourceService
+from models import CampDetails, CampReminder, ProviderMembership, ResourceService
 
 from . import ownership, places
 from .refresh import _derive, _Orgs, name_key
@@ -162,6 +165,10 @@ def record_hash(record: dict) -> str:
     return hashlib.sha256(json.dumps([NORMALIZE_VERSION, record], sort_keys=True, default=str).encode()).hexdigest()
 
 
+# Names half the camps have, which say nothing about which camp it is.
+_GENERIC_NAME = re.compile(r"(summer|day|youth|kids|the|camps?|programs?|enrichment|and|\s)+")
+
+
 def _keys(*names: str | None) -> set[str]:
     """Each name normalized, with and without a parenthetical aside:
     "Camp Creek Run (Project HEAL @ Camp Creek Run)" is also "camp creek run"."""
@@ -169,7 +176,7 @@ def _keys(*names: str | None) -> set[str]:
     for n in names:
         for variant in (n or "", re.sub(r"\([^)]*\)", " ", n or "")):
             key = name_key(variant)
-            if key:
+            if key and not _GENERIC_NAME.fullmatch(key):
                 keys.add(key)
     return keys
 
@@ -194,42 +201,121 @@ def _same_place(row: ResourceService, record: dict) -> bool:
     )
 
 
-async def _other_camp_listings(db: AsyncSession) -> list[ResourceService]:
-    """ChildCareNJ / NJ 211 (any source but ours) listings typed as camps."""
-    return list(
-        (
-            await db.execute(
-                select(ResourceService).where(
-                    ResourceService.source != SOURCE,
-                    ResourceService.taxonomy_codes.contains([CAMP_CODE]),
-                    ResourceService.status.in_(("active", ownership.HIDDEN)),
-                )
+async def _possible_duplicates(db: AsyncSession, records: list[dict]) -> list[str]:
+    """Another source's camp listings on show that look like one of our
+    camps, for whoever keeps the list to check. Some are different programs
+    of the same organization, so nothing acts on this."""
+    others = (
+        await db.execute(
+            select(ResourceService).where(
+                ResourceService.source != SOURCE,
+                ResourceService.taxonomy_codes.contains([CAMP_CODE]),
+                ResourceService.status == "active",
             )
-        ).scalars()
+        )
+    ).scalars()
+    found = []
+    for row in others:
+        theirs = _keys(row.name, row.organization_name)
+        for record in records:
+            if _same_place(row, record) and _same_name(_keys(record.get("organization"), record.get("program_name")), theirs):
+                found.append(f"{row.source}:{row.source_record_id} {row.name} ~ {record['key']}")
+                break
+    return found
+
+
+async def _listings_named(db: AsyncSession, refs: set[str]) -> dict[str, ResourceService]:
+    """The listings behind `<source>:<source_record_id>` names."""
+    by_source: dict[str, list[str]] = defaultdict(list)
+    for ref in refs:
+        source, _, record_id = ref.partition(":")
+        by_source[source].append(record_id)
+    found = {}
+    for source, ids in by_source.items():
+        rows = await db.execute(
+            select(ResourceService).where(ResourceService.source == source, ResourceService.source_record_id.in_(ids))
+        )
+        for row in rows.scalars():
+            found[f"{source}:{row.source_record_id}"] = row
+    return found
+
+
+async def _move_reminders(db: AsyncSession, old_id: str, new_id: str) -> None:
+    has = select(CampReminder.user_id).where(CampReminder.resource_service_id == new_id)
+    await db.execute(
+        delete(CampReminder)
+        .where(CampReminder.resource_service_id == old_id, CampReminder.user_id.in_(has))
+        .execution_options(synchronize_session=False)
+    )
+    await db.execute(
+        update(CampReminder)
+        .where(CampReminder.resource_service_id == old_id)
+        .values(resource_service_id=new_id)
+        .execution_options(synchronize_session=False)
     )
 
 
-def _match(record: dict, candidates: list[ResourceService], taken: set[str]) -> ResourceService | None:
-    wanted = _keys(record.get("organization"), record.get("program_name"))
-    for row in candidates:
-        if row.id in taken or not _same_place(row, record):
+async def _merge(db: AsyncSession, records: list[dict], listing_ids: dict[str, str], summary: dict) -> None:
+    """Point every listing a record's `merges` names at that camp's listing,
+    and give back any the list no longer names."""
+    into = {ref: listing_ids[r["key"]] for r in records if r.get("key") in listing_ids for ref in r.get("merges") or []}
+    rows = await _listings_named(db, set(into))
+    claimed = set((await db.execute(select(ProviderMembership.service_id))).scalars())
+    merged = set()
+    for ref, target_id in into.items():
+        row = rows.get(ref)
+        if row is None or row.id == target_id or row.status == ownership.HIDDEN:
             continue
-        if _same_name(wanted, _keys(row.name, row.organization_name)):
-            return row
-    return None
+        if ownership.is_managed(row) or row.id in claimed:
+            # Its provider keeps it current: a person decides, not the list.
+            summary["merge_skipped"].append(ref)
+            continue
+        merged.add(row.id)
+        if row.status != ownership.MERGED or row.merged_into_id != target_id:
+            row.status = ownership.MERGED
+            row.merged_into_id = target_id
+            summary["merged"] += 1
+            await _move_reminders(db, row.id, target_id)
+    released = await db.execute(
+        select(ResourceService).where(
+            or_(ResourceService.status == ownership.MERGED, ResourceService.merged_into_id.is_not(None)),
+            ResourceService.id.not_in(merged),
+        )
+    )
+    for row in released.scalars():
+        if row.status != ownership.HIDDEN:  # hidden after it was merged
+            row.status = "inactive" if row.source == SOURCE else "active"
+        row.merged_into_id = None
+        summary["unmerged"] += 1
+
+
+async def _retire(db: AsyncSession, gone: list[CampDetails]) -> None:
+    ids = [d.resource_service_id for d in gone]
+    await db.execute(delete(CampDetails).where(CampDetails.source_key.in_([d.source_key for d in gone])))
+    await db.execute(
+        update(ResourceService)
+        .where(
+            ResourceService.source == SOURCE,
+            ResourceService.id.in_(ids),
+            ResourceService.status == "active",
+            func.cardinality(ResourceService.provider_owned_fields) == 0,
+        )
+        .values(status="inactive")
+    )
 
 
 async def load(db: AsyncSession, records: list[dict] | None = None) -> dict:
     records = camp_list() if records is None else records
     now = datetime.now().astimezone()
-    summary = {"programs": len(records), "new": 0, "changed": 0, "unchanged": 0, "matched": 0, "retired": 0, "skipped": 0}
+    summary: dict[str, Any] = {
+        "programs": len(records), "new": 0, "changed": 0, "unchanged": 0, "retired": 0, "skipped": 0,
+        "merged": 0, "unmerged": 0, "merge_skipped": [], "possible_duplicates": [],
+    }
     existing = {d.source_key: d for d in (await db.execute(select(CampDetails))).scalars()}
     ours = {
         r.source_record_id: r
         for r in (await db.execute(select(ResourceService).where(ResourceService.source == SOURCE))).scalars()
     }
-    others = await _other_camp_listings(db)
-    taken = {d.resource_service_id for d in existing.values()}
     orgs = _Orgs(db)
     seen: set[str] = set()
     for record in records:
@@ -240,38 +326,36 @@ async def load(db: AsyncSession, records: list[dict] | None = None) -> dict:
         seen.add(key)
         digest = record_hash(record)
         current = existing.get(key)
-        own = ours.get(key)
-        if current is not None and current.content_hash == digest and (own is None or own.status != "inactive"):
+        row = ours.get(key)
+        if (
+            current is not None
+            and row is not None
+            and current.resource_service_id == row.id
+            and current.content_hash == digest
+            and row.status in ("active", ownership.HIDDEN)
+        ):
             summary["unchanged"] += 1
             continue
         camp = details(record)
-        row = None
-        if current is not None:
-            row = await db.get(ResourceService, current.resource_service_id)
-        if row is None:
-            row = _match(record, others, taken)
-            if row is not None:
-                summary["matched"] += 1
-        if row is None or row.source == SOURCE:
-            values = listing_fields(record, camp)
-            org = await orgs.get({"name": values["organization_name"] or values["name"], "url": values["website"]})
-            if org is not None and org.id is None:
-                await db.flush()
-            if row is None:
-                row = own or ResourceService(source=SOURCE, source_record_id=key, first_seen_at=now)
-                if own is None:
-                    db.add(row)
-                    ours[key] = row
-            managed = ownership.is_managed(row)
-            await ownership.apply_source_fields(db, row, values, SOURCE)
-            if not managed:
-                row.organization_id = org.id if org else None
-            row.last_seen_at = now
-            row.detail_fetched_at = now
-            if row.status != ownership.HIDDEN:
-                row.status = "active"
-            _derive(row)
+        values = listing_fields(record, camp)
+        org = await orgs.get({"name": values["organization_name"] or values["name"], "url": values["website"]})
+        if org is not None and org.id is None:
             await db.flush()
+        if row is None:
+            row = ResourceService(source=SOURCE, source_record_id=key, first_seen_at=now)
+            db.add(row)
+            ours[key] = row
+        managed = ownership.is_managed(row)
+        await ownership.apply_source_fields(db, row, values, SOURCE)
+        if not managed:
+            row.organization_id = org.id if org else None
+        row.last_seen_at = now
+        row.detail_fetched_at = now
+        if row.status != ownership.HIDDEN:
+            row.status = "active"
+            row.merged_into_id = None
+        _derive(row)
+        await db.flush()
         if current is None:
             current = CampDetails(resource_service_id=row.id, source_key=key)
             db.add(current)
@@ -282,22 +366,16 @@ async def load(db: AsyncSession, records: list[dict] | None = None) -> dict:
         current.resource_service_id = row.id
         current.assign(camp)
         current.content_hash = digest
-        taken.add(row.id)
-    gone = [k for k in existing if k not in seen]
+    await db.flush()
+    gone = [d for k, d in existing.items() if k not in seen]
     if gone and records:
-        gone_ids = [existing[k].resource_service_id for k in gone]
-        await db.execute(delete(CampDetails).where(CampDetails.source_key.in_(gone)))
-        await db.execute(
-            update(ResourceService)
-            .where(
-                ResourceService.source == SOURCE,
-                ResourceService.id.in_(gone_ids),
-                ResourceService.status == "active",
-                func.cardinality(ResourceService.provider_owned_fields) == 0,
-            )
-            .values(status="inactive")
-        )
+        await _retire(db, gone)
         summary["retired"] = len(gone)
+    if records:
+        listing_ids = {k: d.resource_service_id for k, d in existing.items() if k in seen}
+        await _merge(db, [r for r in records if r.get("key") in seen], listing_ids, summary)
+        await db.flush()
+        summary["possible_duplicates"] = await _possible_duplicates(db, [r for r in records if r.get("key") in seen])
     await db.commit()
     return summary
 

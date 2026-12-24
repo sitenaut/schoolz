@@ -28,6 +28,7 @@ import database
 import scraper_client
 from models import PrerenderedPage, ResourceService, School, SeasonalAttraction, SeasonalGuide, StateDistrict
 from resources.categories import CATEGORIES
+from resources.ownership import MERGED
 from services import class_years
 from sites import page_url
 
@@ -153,7 +154,9 @@ async def _names_something(path: str) -> bool:
             if section == "localz":
                 if len(parts) != 2 or parts[0] != "r":
                     return False
-                listing = select(ResourceService.id).where(ResourceService.id == parts[1], ResourceService.status == "active")
+                listing = select(ResourceService.id).where(
+                    ResourceService.id == parts[1], ResourceService.status.in_(("active", MERGED))
+                )
                 return (await db.execute(listing)).first() is not None
             if section == "seasonal":
                 if len(parts) != 1:

@@ -164,7 +164,7 @@ async def _upsert_listing(db: AsyncSession, orgs: _Orgs, results: list[dict], no
             # A record retired because its page is gone stays retired while
             # the search still lists it unchanged: reactivating it here
             # would put it back on show for a week after every list crawl.
-            if row.status not in ("active", ownership.HIDDEN) and row.detail_gone_since is None:
+            if row.status not in ("active", ownership.HIDDEN, ownership.MERGED) and row.detail_gone_since is None:
                 row.status = "active"
                 summary["reactivated"] += 1
     summary["listed"] += len(results)
@@ -274,7 +274,7 @@ def _note_gone(row: ResourceService, now: datetime, summary: dict) -> None:
     if row.detail_gone_since is None:
         row.detail_gone_since = now
     elif row.detail_gone_since <= now - timedelta(days=GONE_AFTER_DAYS) and not row.provider_owned_fields:
-        if row.status != ownership.HIDDEN:
+        if row.status not in (ownership.HIDDEN, ownership.MERGED):
             row.status = "inactive"
             summary["deactivated"] += 1
 
@@ -384,7 +384,7 @@ async def _upsert_providers(db: AsyncSession, orgs: _Orgs, records: list[dict], 
         if row is not None and row.summary_hash == digest:
             row.last_seen_at = now
             row.missed_crawls = 0
-            if row.status not in ("active", ownership.HIDDEN):
+            if row.status not in ("active", ownership.HIDDEN, ownership.MERGED):
                 row.status = "active"
                 summary["reactivated"] += 1
             continue
@@ -399,7 +399,7 @@ async def _upsert_providers(db: AsyncSession, orgs: _Orgs, records: list[dict], 
             summary["new"] += 1
         else:
             summary["changed"] += 1
-            if row.status not in ("active", ownership.HIDDEN):
+            if row.status not in ("active", ownership.HIDDEN, ownership.MERGED):
                 summary["reactivated"] += 1
         managed = ownership.is_managed(row)
         await ownership.apply_source_fields(db, row, values, childcarenj.SOURCE)
@@ -411,7 +411,7 @@ async def _upsert_providers(db: AsyncSession, orgs: _Orgs, records: list[dict], 
         row.last_seen_at = now
         row.detail_fetched_at = now  # the list record is the whole record
         row.missed_crawls = 0
-        if row.status != ownership.HIDDEN:  # a reviewer took it down; only they put it back
+        if row.status not in (ownership.HIDDEN, ownership.MERGED):  # hidden by a reviewer, or merged
             row.status = "active"
         _derive(row)
 

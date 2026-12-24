@@ -70,6 +70,14 @@ describe("a Localz listing's visit", () => {
     expect(countVisit.mock.calls).toEqual([["/localz/r/:id"]]);
   });
 
+  it("is counted once, at the listing that covers a merged one", async () => {
+    fetchResource.mockImplementation(async () => listing({ id: "kept", name: "Kept Camp", is_camp: true }));
+    open();
+    expect(await screen.findByText("Kept Camp")).toBeTruthy();
+    expect(fetchResource.mock.calls).toEqual([["abc"], ["kept"]]);
+    expect(countVisit.mock.calls).toEqual([["/localz/r/:camp"]]);
+  });
+
   it("is still counted when the listing is gone or can't be loaded", async () => {
     fetchResource.mockResolvedValue(null);
     open();
@@ -79,5 +87,23 @@ describe("a Localz listing's visit", () => {
     fetchResource.mockRejectedValue(new Error("resource failed: 500"));
     open();
     await waitFor(() => expect(countVisit.mock.calls).toEqual([["/localz/r/:id"]]));
+  });
+});
+
+describe("a merged camp", () => {
+  it("quotes the state's record of it", async () => {
+    fetchResource.mockResolvedValue(
+      listing({
+        name: "Clayton Day Camp",
+        is_camp: true,
+        other_records: [
+          { source: "childcarenj", name: "Taylor Bell Fields", description: "Licensed youth camp.", source_url: "https://www.childcarenj.gov/x" },
+        ],
+      }),
+    );
+    open();
+    expect(await screen.findByText("State license record")).toBeTruthy();
+    expect(screen.getByText("Licensed youth camp.")).toBeTruthy();
+    expect(screen.getByText("See this provider on ChildCareNJ").getAttribute("href")).toBe("https://www.childcarenj.gov/x");
   });
 });

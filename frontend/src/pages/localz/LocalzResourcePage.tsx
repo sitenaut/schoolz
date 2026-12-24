@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SeoHead } from "../../components/SeoHead";
 import { IconAlert, IconChevronLeft, IconClock, IconLink, IconMail, IconPhone, IconPin } from "../../components/icons";
@@ -43,6 +43,7 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
   const [r, setR] = useState<ResourceDetail | null | undefined>(undefined);
   const [error, setError] = useState(false);
   const answers = useLocalzFit()?.answers ?? null;
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!resourceId) return;
@@ -51,6 +52,12 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
     // listing says which it is. One that fails to load still counts.
     fetchResource(resourceId)
       .then((listing) => {
+        if (listing && listing.id !== resourceId) {
+          // Merged into another listing: open that one at its own address,
+          // which counts the visit.
+          navigate(`/localz/r/${listing.id}`, { replace: true });
+          return;
+        }
         setR(listing);
         countVisit(listingVisitPath(listing));
       })
@@ -58,7 +65,7 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
         setError(true);
         countVisit(listingVisitPath(null));
       });
-  }, [resourceId]);
+  }, [resourceId, navigate]);
   usePrerenderReady(r !== undefined || error);
 
   if (error) return <p className="note">{t("Couldn't load this just now. Try again in a moment.")}</p>;
@@ -251,6 +258,20 @@ function ResourceView({ resourceId }: { resourceId: string | undefined }) {
           )}
         </Section>
       )}
+
+      {(r.other_records ?? []).map((o) => (
+        <Section key={o.source_url ?? o.name} title={o.source === "childcarenj" ? t("State license record") : t("NJ 211 record")}>
+          {o.name.toLowerCase() !== r.name.toLowerCase() && <p>{t("Listed as {{name}}.", { name: o.name })}</p>}
+          {o.source === "childcarenj" && o.description && <p>{o.description}</p>}
+          {o.source_url && (
+            <p>
+              <a href={o.source_url} target="_blank" rel="noopener noreferrer">
+                {o.source === "childcarenj" ? t("See this provider on ChildCareNJ") : t("See this listing on NJ 211")}
+              </a>
+            </p>
+          )}
+        </Section>
+      ))}
 
       <p className="localz-footnote">
         {confirmed ? t("Last confirmed {{date}}.", { date: confirmed }) + " " : ""}

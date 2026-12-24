@@ -18,7 +18,8 @@ confidential shelters). "Statewide" skips all of this: plain /search.
 from __future__ import annotations
 
 import os
-from datetime import date, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
@@ -32,6 +33,7 @@ from resources import childcarenj, nj211, portal, search_terms
 from resources.camps import CampDetailOut, camp_detail, is_camp
 from resources.categories import CATEGORIES, categories_for_code
 from resources.eligibility import criteria_for
+from resources.ownership import MERGED
 from services.response_cache import SingleFlightTTLCache
 
 router = APIRouter(prefix="/resources", tags=["resources"])
@@ -197,6 +199,14 @@ class ResourceSearchOut(BaseModel):
     total: int
 
 
+class OtherRecordOut(BaseModel):
+    source: str
+    name: str
+    # What the source's own record says: licensed, takes child care assistance.
+    description: str | None
+    source_url: str | None
+
+
 class ResourceDetailOut(ResourceSummaryOut):
     email: str | None
     website: str | None
@@ -231,6 +241,8 @@ class ResourceDetailOut(ResourceSummaryOut):
     # A summer camp, with details or not (another source's listing typed as
     # one has none): which group the listing page counts its visit in.
     is_camp: bool = False
+    # The state's and NJ 211's own records of this camp, merged into it.
+    other_records: list[OtherRecordOut] = []
 
 
 def _escape_like(text: str) -> str:
@@ -368,6 +380,37 @@ def _source_url(row: ResourceService) -> str | None:
     return None
 
 
+# A merged record its source hasn't listed for this long is no longer quoted:
+# a camp's page must not show a license that has lapsed. Both sources are
+# read in full at least every two weeks.
+_OTHER_RECORD_DAYS = 45
+# The state files nearly every camp under "preschoolers", whatever its ages:
+# beside the camp's own ages that reads as a mistake.
+_STATE_AGES = re.compile(r"Ages: [^.]*\.\s*")
+
+
+async def _other_records(db: AsyncSession, row: ResourceService) -> list[OtherRecordOut]:
+    rows = await db.execute(
+        select(ResourceService)
+        .where(
+            ResourceService.merged_into_id == row.id,
+            ResourceService.status == MERGED,
+            ResourceService.source.in_((childcarenj.SOURCE, nj211.SOURCE)),
+            ResourceService.last_seen_at > datetime.now(UTC) - timedelta(days=_OTHER_RECORD_DAYS),
+        )
+        .order_by(ResourceService.source, ResourceService.name)
+    )
+    return [
+        OtherRecordOut(
+            source=r.source,
+            name=r.name,
+            description=_STATE_AGES.sub("", r.description or "").strip() or None,
+            source_url=_source_url(r),
+        )
+        for r in rows.scalars()
+    ]
+
+
 async def _category_counts(db: AsyncSession, county: str | None) -> list[CategoryOut]:
     category = func.unnest(ResourceService.categories).label("category")
     sub = select(category).where(*_filters(ResourceSearchIn(county=county))).subquery()
@@ -495,6 +538,9 @@ async def resources_by_ids(body: ByIdsIn, db: AsyncSession = Depends(get_db)) ->
 @router.get("/{resource_id}", response_model=ResourceDetailOut)
 async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> ResourceDetailOut:
     row = await db.get(ResourceService, resource_id)
+    if row is not None and row.status == MERGED and row.merged_into_id:
+        # Answers with the listing that covers it; the page moves to its address.
+        row = await db.get(ResourceService, row.merged_into_id)
     if row is None or row.status != "active":
         raise HTTPException(status_code=404, detail="Resource not found")
     criteria = await criteria_for(db, [row])
@@ -531,4 +577,5 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> 
         indexable=not childcarenj.is_home_listing(row.source, list(row.taxonomy_codes or [])),
         camp=camp_detail(camp_details),
         is_camp=is_camp(row, camp_details),
+        other_records=await _other_records(db, row),
     )

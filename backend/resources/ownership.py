@@ -27,6 +27,11 @@ LOCATION_FIELDS = ("address", "city", "postal_code", "latitude", "longitude")
 # refresh never puts it back and its provider can't edit it.
 HIDDEN = "hidden"
 
+# Another listing covers this one (`merged_into_id`), so only that one is
+# shown and this one's page opens it. Set by the camp list
+# (resources/camps.py); like a hidden listing, a refresh leaves it alone.
+MERGED = "merged"
+
 
 def is_managed(row: ResourceService) -> bool:
     return bool(row.provider_owned_fields) or row.address_kind == "confidential"

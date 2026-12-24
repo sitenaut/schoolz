@@ -2060,6 +2060,11 @@ class ResourceService(Base):
     last_assured_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     missing_core: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    # The listing that covers this one, when status is "merged"
+    # (resources/ownership.MERGED).
+    merged_into_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("resource_services.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     summary_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
