@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 
 import database
-from models import District, School, SchoolContentItem
+from models import AppSetting, District, School, SchoolContentItem
 from scheduler.cron import public_scan_cron, spread_daily_cron
 from scheduler.errors import ScanError
 from scheduler.jobs import athletics_calendar_scan
@@ -38,6 +38,14 @@ def _today() -> date:
 def _answer(monkeypatch, handler):
     real = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+
+async def _a_day_passes():
+    async with database.SessionLocal() as db:
+        row = await db.get(AppSetting, digitalsports.REFUSAL_KEY)
+        before = datetime.fromisoformat(row.value["refused_at"]) - timedelta(seconds=digitalsports.REFUSED_FOR_S)
+        row.value = {**row.value, "refused_at": before.isoformat()}
+        await db.commit()
 
 
 def test_host_from_athletics_url():
@@ -113,7 +121,7 @@ async def test_fetch_events_raises_when_every_week_fails(monkeypatch):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("status", [401, 403, 429])
-async def test_a_refusal_stops_every_schools_scan_for_a_day(monkeypatch, vendor, status):
+async def test_a_refusal_stops_every_schools_scan_for_a_day(monkeypatch, status):
     asked = []
     _answer(monkeypatch, lambda r: asked.append(r.url.host) or httpx.Response(status))
     for host in ("one", "one", "two"):
@@ -121,10 +129,45 @@ async def test_a_refusal_stops_every_schools_scan_for_a_day(monkeypatch, vendor,
             await fetch_events(host, date(2026, 7, 1), date(2026, 12, 31))
     assert asked == ["one.digitalsports.com"]
 
-    vendor.refused_at -= digitalsports.REFUSED_FOR_S
+    # A deploy starts a new process, which must not ask again.
+    monkeypatch.setattr(digitalsports, "_vendor", digitalsports._Vendor())
     with pytest.raises(digitalsports.Refused):
         await fetch_events("two", date(2026, 7, 1), date(2026, 12, 31))
+    assert asked == ["one.digitalsports.com"]
+
+    # A day later one request is due, and its refusal starts another day.
+    await _a_day_passes()
+    for host in ("two", "one"):
+        with pytest.raises(digitalsports.Refused):
+            await fetch_events(host, date(2026, 7, 1), date(2026, 12, 31))
     assert asked == ["one.digitalsports.com", "two.digitalsports.com"]
+
+
+@pytest.mark.anyio
+async def test_only_a_page_they_serve_ends_a_refusal(monkeypatch):
+    status = [403]
+    _answer(monkeypatch, lambda r: httpx.Response(status[0], text=""))
+    week = (date(2026, 10, 19), date(2026, 10, 25))
+    with pytest.raises(digitalsports.Refused):
+        await fetch_events("one", *week)
+    await _a_day_passes()
+
+    status[0] = 503
+    with pytest.raises(ScanError):
+        await fetch_events("one", *week)
+    assert await digitalsports._refused_at() is not None
+
+    status[0] = 200
+    await fetch_events("one", *week)
+    assert await digitalsports._refused_at() is None
+
+
+@pytest.mark.anyio
+async def test_requests_say_who_we_are_and_how_to_reach_us(monkeypatch):
+    sent = []
+    _answer(monkeypatch, lambda r: sent.append(r.headers["user-agent"]) or httpx.Response(200, text=""))
+    await fetch_events("one", date(2026, 10, 19), date(2026, 10, 25))
+    assert sent == ["schoolz-athletics/1.0 (+https://schoolz.sitenaut.com/contact)"]
 
 
 @pytest.mark.anyio

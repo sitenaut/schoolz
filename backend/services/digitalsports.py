@@ -8,8 +8,9 @@ requests (`Crawl-delay: 10`). We once ignored it - about 3,600 requests a day,
 back to back - and on 2026-12-22 every one of their sites began answering 403.
 So all requests to the vendor go through `_get`: one at a time, CRAWL_DELAY_S
 apart, whichever school they are for. A refusal stops everything for
-REFUSED_FOR_S. Never send these through the scraper or a browser's user agent
-to get past a refusal.
+REFUSED_FOR_S and is kept in the database (app_settings, REFUSAL_KEY): held in
+memory, every deploy forgot it and asked them again. Never send these through
+the scraper or a browser's user agent to get past a refusal.
 
 The schedule page (`/pages/schedule/schedule.php`) pages by week: its arrows
 call
@@ -34,20 +35,29 @@ import asyncio
 import logging
 import re
 import time
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
 from bs4 import BeautifulSoup
+from sqlalchemy.dialects.postgresql import insert
 
+import database
+from models import AppSetting
 from scheduler.errors import ScanError
 
 logger = logging.getLogger(__name__)
 
 SOURCE = "digitalsports"
 
+# Names us and says how to reach us. Not a way past a refusal: the name in front
+# is the one they refused, so a rule against it still matches.
+USER_AGENT = "schoolz-athletics/1.0 (+https://schoolz.sitenaut.com/contact)"
 CRAWL_DELAY_S = 10.0
 REFUSED_FOR_S = 24 * 3600
+# The app_settings row that exists while they are refusing us:
+# {"refused_at": ISO time, "host": ..., "status": ...}.
+REFUSAL_KEY = "digitalsports_refusal"
 _REFUSALS = frozenset({401, 403, 429})
 # Under a day, so a daily scan always reads afresh, and long enough that a
 # middle school listed on its high school's site reuses that site's pages.
@@ -175,18 +185,42 @@ class Refused(Exception):
 
 
 class _Vendor:
-    """What this process knows about the vendor: when it was last asked, whether
-    it is refusing us, and the weeks already read. In memory on purpose: a
-    restart costs one more request."""
+    """What this process knows about the vendor: when it was last asked, and the
+    weeks already read. Whether they are refusing us is not here: a restart must
+    not forget that (_refused_at)."""
 
     def __init__(self) -> None:
         self.lock = asyncio.Lock()
         self.asked_at: float | None = None
-        self.refused_at: float | None = None
         self.weeks: dict[tuple[str, date], tuple[float, list[dict]]] = {}
 
 
 _vendor = _Vendor()
+
+
+async def _refused_at() -> datetime | None:
+    async with database.SessionLocal() as db:
+        row = await db.get(AppSetting, REFUSAL_KEY)
+        return datetime.fromisoformat(row.value["refused_at"]) if row else None
+
+
+async def _save_refusal(host: str, status: int) -> None:
+    """In a session of its own, committed at once: a deploy that cuts the scan
+    off must not lose it."""
+    now = datetime.now(UTC)
+    value = {"refused_at": now.isoformat(), "host": host, "status": status}
+    async with database.SessionLocal() as db:
+        row = insert(AppSetting).values(key=REFUSAL_KEY, value=value, updated_at=now)
+        await db.execute(row.on_conflict_do_update(index_elements=[AppSetting.key], set_={"value": value, "updated_at": now}))
+        await db.commit()
+
+
+async def _clear_refusal() -> None:
+    async with database.SessionLocal() as db:
+        row = await db.get(AppSetting, REFUSAL_KEY)
+        if row:
+            await db.delete(row)
+            await db.commit()
 
 
 async def _get(client: httpx.AsyncClient, host: str, monday: date) -> httpx.Response:
@@ -194,7 +228,8 @@ async def _get(client: httpx.AsyncClient, host: str, monday: date) -> httpx.Resp
     async with _vendor.lock:
         # Checked inside the lock: another school's scan may have been refused
         # while this one waited its turn.
-        if _vendor.refused_at is not None and time.monotonic() - _vendor.refused_at < REFUSED_FOR_S:
+        refused_at = await _refused_at()
+        if refused_at is not None and datetime.now(UTC) - refused_at < timedelta(seconds=REFUSED_FOR_S):
             raise Refused("digitalsports.com refused us in the last day, so it wasn't asked again")
         if _vendor.asked_at is not None:
             await asyncio.sleep(max(0.0, _vendor.asked_at + CRAWL_DELAY_S - time.monotonic()))
@@ -203,9 +238,12 @@ async def _get(client: httpx.AsyncClient, host: str, monday: date) -> httpx.Resp
         finally:
             _vendor.asked_at = time.monotonic()
         if resp.status_code in _REFUSALS:
-            _vendor.refused_at = time.monotonic()
+            await _save_refusal(host, resp.status_code)
             raise Refused(f"{host}.digitalsports.com answered HTTP {resp.status_code}")
-        _vendor.refused_at = None
+        # Only a page they served ends it: a 5xx says nothing about whether
+        # they'd have us back.
+        if refused_at is not None and resp.is_success:
+            await _clear_refusal()
         return resp
 
 
@@ -219,7 +257,7 @@ async def fetch_events(host: str, start: date, end: date, timeout: float = 30.0)
     unread: list[date] = []
     failed_in_a_row = 0
     weeks = _week_starts(start, end)
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers={"User-Agent": "schoolz-athletics/1.0"}) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
         for monday in weeks:
             stored = _vendor.weeks.get((host, monday))
             if stored is None:
