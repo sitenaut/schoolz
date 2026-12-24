@@ -1,4 +1,5 @@
 import { ROUTER_BASENAME } from "./i18n";
+import { hrefFor, isOnAnotherSite } from "./sites";
 
 /** Only a same-site app path, for a `?next=` to send someone back to. Sign-in
  * concatenates it after the origin for Supabase's redirect, where "@evil.com"
@@ -31,6 +32,7 @@ export function returnToFor(next: string): string | undefined {
  * app, a page load for a path outside it (under the same language prefix,
  * which the router would have added by itself). */
 export function goToNext(next: string, navigate: (to: string, options: { replace: boolean }) => void): void {
-  if (isOutsideApp(next)) window.location.replace(ROUTER_BASENAME + next);
+  if (isOnAnotherSite(next)) window.location.replace(hrefFor(next));
+  else if (isOutsideApp(next)) window.location.replace(ROUTER_BASENAME + next);
   else navigate(next, { replace: true });
 }

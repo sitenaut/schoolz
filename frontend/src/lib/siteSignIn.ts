@@ -1,5 +1,5 @@
 import { API_URL } from "../authConfig";
-import { HOME, SITE, hrefFor } from "./sites";
+import { HOME, SITE, hrefFor, isOnAnotherSite } from "./sites";
 import { safeNext } from "./safeNext";
 
 /** Another site's own sign-in with a schoolz account (docs/SITES_DESIGN.md):
@@ -75,5 +75,5 @@ export async function finishSignIn(hash: string): Promise<string | null> {
     return null;
   }
   const next = safeNext(pending.next);
-  return next === "/" ? HOME : next;
+  return isOnAnotherSite(next) ? HOME : next;
 }

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { safeNext } from "../lib/safeNext";
-import { HOME, SITE, SITE_NAME } from "../lib/sites";
+import { HOME, SITE, SITE_NAME, isOnAnotherSite } from "../lib/sites";
 import { finishSignIn, signInAddress } from "../lib/siteSignIn";
 
 const goTo = (href: string) => window.location.assign(href);
@@ -40,7 +40,7 @@ export function SiteSignInPage({ go = goTo }: { go?: (href: string) => void }) {
   const { user } = useAuth();
   const [params] = useSearchParams();
   const asked = safeNext(params.get("next"));
-  const next = asked === "/" ? HOME : asked;
+  const next = isOnAnotherSite(asked) ? HOME : asked;
   if (user) return <Navigate to={next} replace />;
   return (
     <div className="page page-narrow">
