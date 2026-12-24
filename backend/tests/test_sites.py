@@ -94,3 +94,9 @@ def test_a_violation_report_never_says_which_listing_was_open():
     assert csp_report._path("https://localz.sitenaut.com/r/abc-123?x=1") == "/r/:id"
     assert csp_report._path("https://schoolz.sitenaut.com/es/localz/r/abc-123") == "/es/localz/r/:id"
     assert csp_report._path("https://schoolz.sitenaut.com/schools/x") == "/schools/x"
+
+
+def test_whichever_live_site_shows_the_camp_pages_can_keep_reminders():
+    """They're Localz's until Campz moves: its sign-in needs them till then."""
+    shows_camps = sites.SITES["campz"] if sites.SITES["campz"].live else sites.SITES["localz"]
+    assert sites._CAMP_REMINDERS <= shows_camps.routes

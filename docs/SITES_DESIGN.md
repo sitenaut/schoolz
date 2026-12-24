@@ -11,7 +11,7 @@ works only for that site's features.
 | Site | Address | Today | Sign-in used for |
 |---|---|---|---|
 | schoolz | `schoolz.sitenaut.com` | the main site | the account itself, My family, admin |
-| Localz | `localz.sitenaut.com` | `/localz` | saved answers, a provider's own listings |
+| Localz | `localz.sitenaut.com` | there | saved answers, a provider's own listings |
 | Campz | `campz.sitenaut.com` | `/localz/camps` | camp reminders |
 | Eventz | `eventz.sitenaut.com` | `/local` | nothing: it has no Sign in button |
 | Gradez | `gradez.sitenaut.com` | `/gradez` | everything on it |
@@ -66,7 +66,7 @@ routes answer as for an anonymous visitor.
 | Site | Routes |
 |---|---|
 | All | `GET /site-sessions/self` (masked email, language, whether staff), `POST /site-sessions/self/revoke` |
-| Localz | `/me/saved-answers*`, `/provider-portal/*` |
+| Localz | `/me/saved-answers*`, `/provider-portal/*`, and `/camps/reminders*` until step 3 |
 | Campz | `/camps/reminders*` |
 | Gradez | `GET /students`, `/students/{id}/bucket3/*`, `/students/{id}/specials`, `/course-preferences*`, the To do length setting |
 
@@ -230,7 +230,7 @@ Each step ships alone and can be undone alone.
 |---|---|---|
 | 0 | Cloudflare: the Localz redirect becomes a 302 | the live address answers 302 |
 | 1 (built) | Sign-in handoff, site keys, the list in Account → Security. Each site stays off in prod (`live` in `backend/sites.py`) until its own step | tests show each key is refused outside its own list |
-| 2 (built, not switched on) | Site switching, and Localz on its own address | old links land, old visitors don't loop |
+| 2 (built) | Site switching, and Localz on its own address | old links land, old visitors don't loop |
 | 3 | Campz, after the duplicate camps are merged | reminders work from Campz |
 | 4 | Eventz | `/local` lands there |
 | 5 | Gradez, with the confirmation and every side door closed | a schoolz sign-in is refused on all schoolwork routes |

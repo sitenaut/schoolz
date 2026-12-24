@@ -18,7 +18,7 @@ primary_region = "ewr"
     # Sites that have moved to their own address (docs/SITES_DESIGN.md). To move
     # Localz: "localz" here, LOCALZ_ORIGIN below, and `live` in backend/sites.py
     # (src/lib/sites.test.ts checks the three agree).
-    VITE_LIVE_SITES = ""
+    VITE_LIVE_SITES = "localz"
     # Cloudflare Turnstile site key for the /upload bot check - public, not a
     # secret (its secret half is TURNSTILE_SECRET_KEY on schoolz-api). Without
     # both, file uploads are refused in prod. See docs/ENV_SETUP.md.
@@ -48,7 +48,7 @@ primary_region = "ewr"
   CSP_CONNECT_SRC = "https://schoolz-api.sitenaut.com https://lxithuvstfslndvsdnsk.supabase.co wss://lxithuvstfslndvsdnsk.supabase.co"
   CSP_REPORT_URL = "https://schoolz.sitenaut.com/csp-report"
   SCHOOLZ_ORIGIN = "https://schoolz.sitenaut.com"
-  LOCALZ_ORIGIN = ""
+  LOCALZ_ORIGIN = "https://localz.sitenaut.com"
 
 [http_service]
   internal_port = 3000
