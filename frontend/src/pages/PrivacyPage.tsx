@@ -30,8 +30,8 @@ export function PrivacyPage() {
 
       <p>
         schoolz ("we", "us") helps parents and guardians in South Jersey keep up with their kids' schools, and
-        Localz, part of schoolz, helps people find local help with food, housing, health and more. This page
-        explains what the site stores about you, who else sees it, and why. Questions or requests (including to
+        Localz, part of schoolz at its own address (localz.sitenaut.com), helps people find local help with food,
+        housing, health and more. This page covers both. It explains what they store about you, who else sees it, and why. Questions or requests (including to
         access, correct, or delete your data) can be sent to{" "}
         <a href="mailto:enr@profitnaut.com">enr@profitnaut.com</a>.
       </p>
@@ -92,8 +92,7 @@ export function PrivacyPage() {
               county name and, to list help closest first, a wide box around you (whole half-degrees of latitude
               and longitude, tens of miles across); your device measures the distances itself. What you type into Localz search is sent to us only to find matching listings - in the
               request body, never in the page address - and we don't save it. Localz pages never load Google
-              Analytics, and nothing about a Localz visit is reported to it: if another schoolz page loaded it
-              earlier in the same visit, it's switched off for as long as you're on Localz. Which listing you open
+              Analytics, and nothing about a Localz visit is reported to it. Which listing you open
               is stripped from our performance data.
             </td>
           </tr>
@@ -118,6 +117,14 @@ export function PrivacyPage() {
             <td>
               Remembers your display preferences between visits. If you're signed in, your language is also saved
               to your account, so it follows you to your other devices.
+            </td>
+          </tr>
+          <tr>
+            <td>Your sign-in to Localz, if you use one</td>
+            <td>A key in your browser's local storage on localz.sitenaut.com</td>
+            <td>
+              Keeps you signed in to Localz with your schoolz account. It works only for Localz's own features. Sign out
+              of Localz, or of schoolz, to end it.
             </td>
           </tr>
           <tr>

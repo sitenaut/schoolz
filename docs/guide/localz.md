@@ -4,7 +4,9 @@ Localz helps you find free and low-cost help in New Jersey, like food, help with
 
 ## What Localz is
 
-Localz is part of schoolz. Open it at https://schoolz.sitenaut.com/localz.
+Localz is part of schoolz, at its own address: https://localz.sitenaut.com. Old links to it still work.
+
+You can use all of it without an account. To save your answers or manage a listing, press **Sign in**, then **Continue with schoolz**: Localz uses your schoolz account, and brings you back to the page you were on.
 
 - It's free, and nothing in it needs an account.
 - Listings come from NJ 211 (New Jersey's 211 directory) and from the organizations themselves. Child care listings come from the state's ChildCareNJ directory.
@@ -35,14 +37,14 @@ Your location stays on your phone or computer. See "Your privacy" below.
 
 The Localz home page has a tile for each kind of help:
 
-- **Food**: pantries, meals and help with groceries (https://schoolz.sitenaut.com/localz/food)
-- **Learn English**: English classes and reading help (https://schoolz.sitenaut.com/localz/english)
-- **Housing & Bills**: rent, utilities and a place to stay (https://schoolz.sitenaut.com/localz/housing-bills)
-- **Health**: clinics, coverage, counseling and recovery (https://schoolz.sitenaut.com/localz/health)
-- **Kids & Family**: child care, early learning and parenting (https://schoolz.sitenaut.com/localz/kids-family)
-- **Money & Work**: benefits, jobs, taxes and classes (https://schoolz.sitenaut.com/localz/money-work)
-- **Legal & Safety**: legal aid and staying safe (https://schoolz.sitenaut.com/localz/legal-safety)
-- **Everyday Needs**: clothing, diapers, rides and holiday help (https://schoolz.sitenaut.com/localz/everyday-needs)
+- **Food**: pantries, meals and help with groceries (https://localz.sitenaut.com/food)
+- **Learn English**: English classes and reading help (https://localz.sitenaut.com/english)
+- **Housing & Bills**: rent, utilities and a place to stay (https://localz.sitenaut.com/housing-bills)
+- **Health**: clinics, coverage, counseling and recovery (https://localz.sitenaut.com/health)
+- **Kids & Family**: child care, early learning and parenting (https://localz.sitenaut.com/kids-family)
+- **Money & Work**: benefits, jobs, taxes and classes (https://localz.sitenaut.com/money-work)
+- **Legal & Safety**: legal aid and staying safe (https://localz.sitenaut.com/legal-safety)
+- **Everyday Needs**: clothing, diapers, rides and holiday help (https://localz.sitenaut.com/everyday-needs)
 
 On a kind-of-help page you can narrow the list:
 
@@ -53,7 +55,7 @@ On a kind-of-help page you can narrow the list:
 
 ## Summer camps
 
-Page: https://schoolz.sitenaut.com/localz/camps (the **Summer camps** tile on the Localz home page and on **Kids & Family**).
+Page: https://localz.sitenaut.com/camps (the **Summer camps** tile on the Localz home page and on **Kids & Family**).
 
 It lists summer camps in Camden, Burlington and Gloucester counties: day camps, theatre, dance, music, art, sports, STEM, nature, faith and special-needs camps, from township recreation departments, schools, churches, studios and private camps. Set your location as on any Localz page to see the closest first.
 
@@ -75,7 +77,7 @@ We email you the day before its registration opens, and when it posts next summe
 
 ## Search for what you need
 
-1. On https://schoolz.sitenaut.com/localz, type in the box that says **What do you need help with?**
+1. On https://localz.sitenaut.com, type in the box that says **What do you need help with?**
 2. Tap **Search**.
 
 Simple words work best, like "rent", "diapers" or "food pantry". Everyday words for English classes, like "English classes" or "clases de inglés", find English classes too. If nothing comes up, try a shorter word or pick a kind of help instead. Tap **Back to all kinds of help** to go back to the tiles.

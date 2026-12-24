@@ -74,8 +74,8 @@ fresh by scheduled jobs, the same way `/local` events are
 > I just lost my job. I need food for my kids this week, and I want to start
 > getting help with the electric bill before it's a shutoff.
 
-1. They open `schoolz.sitenaut.com/localz/` (or `localz.sitenaut.com`, which
-   redirects there; see "Routing").
+1. They open `localz.sitenaut.com` (`schoolz.sitenaut.com/localz` redirects
+   there; see "Routing").
 2. The landing page has three things at most: a search box ("What do you
    need help with?"), three to six large category tiles, and two buttons:
    **What am I eligible for?** and **Ask privately** (the chatbot). A strip
@@ -107,9 +107,9 @@ fresh by scheduled jobs, the same way `/local` events are
   AppShell sends no GA hits from Localz pages. RUM collapses
   `/localz/r/<id>` to `/localz/r/:id`. Revisit a separate bundle only if
   page weight on old phones becomes the problem.
-- **`localz.sitenaut.com` is a 301 to `schoolz.sitenaut.com/localz/`**, a
-  memorable door, not a second origin. Revisit only if Localz needs its own
-  brand/domain, and then plan the auth hand-off deliberately.
+- **`localz.sitenaut.com` is Localz's own address**, served by the same web
+  app: `docs/SITES_DESIGN.md`. Paths here (`/localz/food`) are the app's names
+  for pages; there it is `/food`.
 - **Unlike `/gradez`, `/localz/` is public and should be indexable**: people
   search "food pantry near me". The prerender/crawler branch must cover it,
   with per-category landing pages ("Food help in Cherry Hill").

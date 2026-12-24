@@ -4,9 +4,9 @@ If you run a food pantry, shelter, clinic, class or any program for people who n
 
 ## Before you start
 
-Your program may already be on Localz. Many listings come from NJ 211 (New Jersey's 211 directory), and child care listings come from the state's ChildCareNJ directory. Search for your program at https://schoolz.sitenaut.com/localz. If it's there, you can claim it instead of starting over (see "Claim listings we already have" below).
+Your program may already be on Localz. Many listings come from NJ 211 (New Jersey's 211 directory), and child care listings come from the state's ChildCareNJ directory. Search for your program at https://localz.sitenaut.com. If it's there, you can claim it instead of starting over (see "Claim listings we already have" below).
 
-Everything starts at https://schoolz.sitenaut.com/localz/providers (**List your program**). The page explains the three steps:
+Everything starts at https://localz.sitenaut.com/providers (**List your program**). The page explains the three steps:
 
 1. Tell us about your program: what you provide, where, when, and who can come.
 2. We check every listing before it goes live. We call the number you listed to confirm it's you. We usually review within 3 business days.
@@ -16,7 +16,7 @@ There are two ways in: ask us to set it up with you (no account), or fill in the
 
 ## Ask us to set it up with you (no account)
 
-At the bottom of https://schoolz.sitenaut.com/localz/providers, find **Ask to be listed**.
+At the bottom of https://localz.sitenaut.com/providers, find **Ask to be listed**.
 
 1. Fill in **Organization name**, **First name**, **Last name**, **Phone** and **What you provide**. **Email** is optional.
 2. Under **Town**, pick your town, or pick **My town isn't listed** and type it.
@@ -29,7 +29,7 @@ Would you rather add the details yourself? After sending, tap **Start your listi
 
 ## Fill in the listing yourself
 
-1. On https://schoolz.sitenaut.com/localz/providers, tap **Sign in or create an account to start**. Once you're signed in, the page shows **Start your listing** and **Your listings and requests**.
+1. On https://localz.sitenaut.com/providers, tap **Sign in or create an account to start**. Once you're signed in, the page shows **Start your listing** and **Your listings and requests**.
 2. Tap **Start your listing** (or **Start a new listing** on your listings page).
 3. Type your **Organization name** and tap **Find our listings**. If you're sure you're new, tap **We're new here - skip this**.
 
@@ -92,7 +92,7 @@ Nothing is public until we approve it. You can have up to 10 requests in progres
 
 ## Follow your request
 
-Your listings page is https://schoolz.sitenaut.com/localz/providers/portal (**Your listings**). Each request shows where it stands:
+Your listings page is https://localz.sitenaut.com/providers/portal (**Your listings**). Each request shows where it stands:
 
 - **Draft**: not sent yet. Tap **Continue**.
 - **Submitted** or **In review**: we're looking at it. Tap **View**.

@@ -101,7 +101,9 @@ async def test_each_site_does_its_own_job_and_not_the_others():
         assert (await client.get("/camps/reminders", headers=campz)).status_code == 200
         assert (await client.get("/me/saved-answers", headers=localz)).status_code == 200
         assert (await client.get("/provider-portal/requests", headers=localz)).status_code == 200
-        assert (await client.get("/camps/reminders", headers=localz)).status_code == 403
+        # Localz shows the camp pages until Campz does (docs/SITES_DESIGN.md, step 3).
+        assert (await client.get("/camps/reminders", headers=localz)).status_code == 200
+        assert (await client.get("/students", headers=localz)).status_code == 403
         assert (await client.get("/me/saved-answers", headers=campz)).status_code == 403
 
 
