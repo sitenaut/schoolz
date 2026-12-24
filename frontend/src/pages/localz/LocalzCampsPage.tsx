@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SeoHead } from "../../components/SeoHead";
-import { IconChevronLeft, IconPin, IconSearch, IconX } from "../../components/icons";
+import { IconChevronLeft, IconPin, IconSearch, IconTent, IconX } from "../../components/icons";
 import { type CampFilter, type CampItem, NO_FILTER, type PlacedCamp, SUBJECT_FILTERS, currentSeason, matchesFilter, orderCamps, searchCamps } from "../../lib/camps";
 import { boxAround, useLocalzScope } from "../../lib/localzWhere";
 import { usePrerenderReady } from "../../lib/prerenderReady";
+import { ON_CAMPZ, listingPath } from "../../lib/sites";
 import { CategoryIcon } from "./CategoryIcon";
 import { SeasonTag, SubjectTags } from "./CampFacts";
 import { useAgesLine, useOpensLine } from "./campLines";
@@ -63,19 +64,21 @@ export function LocalzCampsPage() {
   return (
     <div>
       <SeoHead
-        title={t("Summer camps · Localz")}
+        title={ON_CAMPZ ? t("Summer camps in South Jersey · Campz") : t("Summer camps · Localz")}
         description={t("Summer camps in Camden, Burlington and Gloucester counties: theatre, dance, sports, STEM and day camps, with ages, dates and prices.")}
         path="/localz/camps"
       />
       <div className="localz-nav-row">
-        <Link className="localz-back-link" to="/localz/kids-family">
-          <IconChevronLeft />
-          {t("Kids & Family")}
-        </Link>
+        {!ON_CAMPZ && (
+          <Link className="localz-back-link" to="/localz/kids-family">
+            <IconChevronLeft />
+            {t("Kids & Family")}
+          </Link>
+        )}
         <LocationButton />
       </div>
       <div className="localz-cat-head">
-        <CategoryIcon category="kids-family" className="localz-cat-icon" />
+        {ON_CAMPZ ? <IconTent className="localz-cat-icon" /> : <CategoryIcon category="kids-family" className="localz-cat-icon" />}
         <div>
           <h2>{t("Summer camps")}</h2>
           <p className="localz-lede">
@@ -90,7 +93,7 @@ export function LocalzCampsPage() {
           <ul>
             {reminders.reminders.map((r) => (
               <li key={r.resource_service_id}>
-                <Link to={`/localz/r/${r.resource_service_id}`}>{r.name}</Link>
+                <Link to={listingPath({ id: r.resource_service_id, is_camp: true })}>{r.name}</Link>
                 <button
                   type="button"
                   className="btn icon"
@@ -212,7 +215,7 @@ function CampCard({ c }: { c: PlacedCamp }) {
   const opens = useOpensLine(c);
   return (
     <article className="localz-card camp-card">
-      <Link className="localz-card-title" to={`/localz/r/${c.id}`}>
+      <Link className="localz-card-title" to={listingPath({ id: c.id, is_camp: true })}>
         {c.name}
       </Link>
       {org && <div className="localz-card-org">{org}</div>}

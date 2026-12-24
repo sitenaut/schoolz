@@ -90,13 +90,13 @@ export function scrubUrl(url: string): string {
   result = result.replace(/\/admin\/secret-requests\/(?!approve\b|poll\b)[^/?#]+/, "/admin/secret-requests/:code");
   // Which Localz resource someone opened (a shelter, a recovery program) is
   // nobody's business, monitoring included.
-  // Localz's own address leaves the /localz out, so there it is /r/<id>.
-  result = result.replace(/(\/localz|^https?:\/\/localz\.[^/]+(?:\/(?:es|zh|ko|hi))?|^(?:\/(?:es|zh|ko|hi))?)\/r\/[^/?#]+/, "$1/r/:id");
+  // At Localz's and Campz's own addresses it is just /r/<id>.
+  result = result.replace(/(\/localz(?:\/camps)?|^https?:\/\/(?:localz|campz)\.[^/]+(?:\/(?:es|zh|ko|hi))?|^(?:\/(?:es|zh|ko|hi))?)\/r\/[^/?#]+/, "$1/r/:id");
   return result;
 }
 
 function scrubValue(value: unknown): unknown {
-  if (typeof value === "string" && (value.startsWith("http") || value.startsWith("/") || value.includes("invites/") || value.includes("/localz/r/"))) {
+  if (typeof value === "string" && (value.startsWith("http") || value.startsWith("/") || value.includes("invites/") || value.includes("/localz/"))) {
     return scrubUrl(value);
   }
   return value;

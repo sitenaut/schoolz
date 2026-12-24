@@ -1,11 +1,16 @@
-import { GA_MEASUREMENT_ID } from "../authConfig";
+import { GA_CAMPZ_MEASUREMENT_ID, GA_MEASUREMENT_ID as GA_SCHOOLZ_MEASUREMENT_ID } from "../authConfig";
 import { SITE_URL } from "./site";
 import { CURRENT_LANG, ROUTER_BASENAME, stripLangPrefix } from "./i18n";
 import { GRADEZ_DOCUMENT } from "./gradezPath";
 import { isLocalzPath } from "./localzPath";
+import { ON_CAMPZ, SITE_ORIGIN, pathAt, sharedCookieDomain } from "./sites";
 
 const INTERNAL_KEY = "schoolz_internal";
 const OPTOUT_KEY = "schoolz_ga_optout";
+const OPTOUT_COOKIE = "ga_optout";
+
+// Each site with analytics reports to its own property.
+const GA_MEASUREMENT_ID = ON_CAMPZ ? GA_CAMPZ_MEASUREMENT_ID : GA_SCHOOLZ_MEASUREMENT_ID;
 
 type GtagParams = Record<string, string | number | boolean | undefined>;
 
@@ -19,16 +24,30 @@ declare global {
 // real path, so an invite token or anything about a child can't reach Google.
 // Everything else is a public page whose real path (a school's slug) is
 // exactly what landing-page reporting needs.
-const PRIVATE_PREFIXES = ["/account", "/admin", "/children", "/family", "/gradez", "/kids", "/gmail", "/login", "/register", "/forgot-password", "/reset-password", "/start"];
+const PRIVATE_PREFIXES = ["/account", "/admin", "/children", "/family", "/gradez", "/kids", "/gmail", "/login", "/signed-in", "/register", "/forgot-password", "/reset-password", "/start"];
 const TOKEN_ROUTES: [RegExp, string][] = [
   [/^\/invites\/[^/]+$/, "/invites/:token"],
   [/^\/student-invites\/[^/]+$/, "/student-invites/:token"],
 ];
 
+/** Whether nothing about a page goes to Google. Localz's never does, the
+ * camp pages included while they are Localz's; on Campz they are Campz's. */
+export function isUnmeasured(pathname: string, onCampz = ON_CAMPZ): boolean {
+  return !onCampz && isLocalzPath(pathname);
+}
+
+/** Campz's own short addresses, and never which camp: a camp's page is one
+ * path for all of them, as in our own visit count. */
+function campzPath(pathname: string): string {
+  if (/^\/localz\/camps\/r\/[^/]+$/.test(pathname)) return "/r/:camp";
+  return pathname.replace(/^\/localz\/camps(?=\/|$)/, "") || "/";
+}
+
 /** The path (plus utm_* only) that GA sees for a page. utm_* stays so
  * campaign attribution works; every other query param (?school=, ?q=,
  * click ids, OAuth codes) is dropped. */
-export function analyticsPath(pathname: string, search: string): string {
+export function analyticsPath(pathname: string, search: string, onCampz = ON_CAMPZ): string {
+  if (onCampz) pathname = campzPath(pathname);
   for (const [pattern, template] of TOKEN_ROUTES) {
     if (pattern.test(pathname)) return template;
   }
@@ -85,7 +104,7 @@ export function shouldTrack({ id, webdriver, hostname, siteHostname }: TrackGate
 
 function siteHostname(): string {
   try {
-    return new URL(SITE_URL).hostname;
+    return new URL(SITE_ORIGIN || SITE_URL).hostname;
   } catch {
     return "";
   }
@@ -127,9 +146,24 @@ function applyInternalQueryFlag(): void {
   else if (v === "0") setInternalTraffic(false);
 }
 
+/** The opt-out is one small cookie shared by our sites, holding only that
+ * choice: turned off on schoolz's Privacy page, analytics is off on Campz. */
+const optOutCookie = () => document.cookie.split("; ").includes(`${OPTOUT_COOKIE}=1`);
+
+function writeOptOutCookie(optOut: boolean): void {
+  const domain = sharedCookieDomain();
+  document.cookie = [
+    `${OPTOUT_COOKIE}=${optOut ? "1" : ""}`,
+    "path=/",
+    `max-age=${optOut ? 400 * 24 * 3600 : 0}`, // 400 days: the longest a browser keeps one
+    "samesite=lax",
+    ...(domain ? [`domain=${domain}`, "secure"] : []),
+  ].join("; ");
+}
+
 export function isAnalyticsOptedOut(): boolean {
   try {
-    return localStorage.getItem(OPTOUT_KEY) === "1";
+    return optOutCookie() || localStorage.getItem(OPTOUT_KEY) === "1";
   } catch {
     return false;
   }
@@ -140,7 +174,12 @@ export function isAnalyticsOptedOut(): boolean {
 export function setAnalyticsOptOut(optOut: boolean): void {
   optedOutThisVisit = optOut;
   try {
-    if (optOut) localStorage.setItem(OPTOUT_KEY, "1");
+    writeOptOutCookie(optOut);
+    // Kept here only when the cookie wasn't: a copy per address would bring
+    // the choice back after it was undone on another site. This is also what
+    // moves a choice made before the cookie, on every visit (initAnalytics),
+    // which renews it too.
+    if (optOut && !optOutCookie()) localStorage.setItem(OPTOUT_KEY, "1");
     else localStorage.removeItem(OPTOUT_KEY);
   } catch {
     /* private mode: nothing was being stored across visits anyway */
@@ -197,7 +236,7 @@ export function initAnalytics(): void {
   // Localz (help with food, housing, ...) never loads GA: someone landing
   // there gets no third-party script at all. Pages reached later skip their
   // hits in AppShell.
-  if (isLocalzPath(stripLangPrefix(window.location.pathname))) return;
+  if (isUnmeasured(stripLangPrefix(window.location.pathname))) return;
   // Gradez shows a child's schoolwork: same rule, and nothing is sent later
   // either, because leaving Gradez is a page load.
   if (GRADEZ_DOCUMENT) return;
@@ -211,15 +250,36 @@ export function initAnalytics(): void {
     send_page_view: false,
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
+    // A cookie of Campz's own, not sent to our other sites or shared with
+    // schoolz's: one person's visits aren't tied together across sites.
+    ...(ON_CAMPZ ? { cookie_domain: "none", cookie_prefix: "campz", page_referrer: outsideReferrer(document.referrer) } : {}),
     ...(isInternalTraffic() ? { traffic_type: "internal" } : {}),
   });
   // Cleaned from the first moment, so an event sent before the first page
   // view (the chat opened during the auth hold) doesn't carry the full address.
-  const routerPath = window.location.pathname.startsWith(ROUTER_BASENAME)
+  const address = window.location.pathname.startsWith(ROUTER_BASENAME)
     ? window.location.pathname.slice(ROUTER_BASENAME.length) || "/"
     : window.location.pathname;
-  gtag("set", pageParams(SITE_URL || window.location.origin, analyticsPath(routerPath, window.location.search), document.title));
+  const routerPath = pathAt(address);
+  gtag("set", pageParams(REPORTED_ORIGIN, analyticsPath(routerPath, window.location.search), document.title));
   ready = true;
+}
+
+const REPORTED_ORIGIN = SITE_ORIGIN || SITE_URL || (typeof window === "undefined" ? "" : window.location.origin);
+
+/** Where a visit to Campz came from, by site only: a reload's referrer is
+ * the full address of the camp that was open. */
+export function outsideReferrer(referrer: string): string {
+  try {
+    return new URL(referrer).origin;
+  } catch {
+    return "";
+  }
+}
+
+/** The page someone was on before this one, as GA may see it. */
+export function gaReferrer(pathname: string): string {
+  return ON_CAMPZ ? REPORTED_ORIGIN + analyticsPath(pathname, "") : window.location.origin + pathname;
 }
 
 const DEFAULT_TITLE = "schoolz";
@@ -227,8 +287,10 @@ const DEFAULT_TITLE = "schoolz";
 /** The title GA may see. A page with no SeoHead of its own keeps whatever
  * title was set last, so after a Localz listing ("<program> · <org> ·
  * Localz") a visit to /family went to Google under that program's name;
- * nothing about a Localz visit may (lib/localz.ts). */
-export function analyticsTitle(title: string): string {
+ * nothing about a Localz visit may (lib/localz.ts). On Campz every title is
+ * the site's name, since a camp's page is titled with the camp. */
+export function analyticsTitle(title: string, onCampz = ON_CAMPZ): string {
+  if (onCampz) return "Campz";
   return /·\s*Localz\s*$/.test(title) ? DEFAULT_TITLE : title;
 }
 
@@ -240,7 +302,7 @@ export function pageParams(origin: string, path: string, title: string): { page_
 
 export function gaPageView(pathname: string, search: string, extra?: GtagParams): void {
   if (!ready || pausedForPage) return;
-  const page = pageParams(SITE_URL || window.location.origin, analyticsPath(pathname, search), document.title);
+  const page = pageParams(REPORTED_ORIGIN, analyticsPath(pathname, search), document.title);
   // Every later hit carries these too. Without the set, an event (a button
   // press, school_view) or one of gtag.js's own hits reports the browser's
   // full address and title instead: query string, invite path and all.

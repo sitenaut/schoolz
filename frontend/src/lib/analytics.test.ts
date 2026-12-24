@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyticsPath, analyticsTitle, pageParams, schoolViews, shouldTrack } from "./analytics";
+import { analyticsPath, analyticsTitle, isUnmeasured, outsideReferrer, pageParams, schoolViews, shouldTrack } from "./analytics";
 
 describe("analyticsPath", () => {
   it("keeps a public school's real path so landing pages are reportable", () => {
@@ -92,5 +92,24 @@ describe("pageParams", () => {
     expect(page.page_location).toBe("https://schoolz.sitenaut.com/login");
     expect(page.page_location).not.toContain("abc123");
     expect(page.page_title).toBe("schoolz");
+  });
+});
+
+describe("Campz's own measurements", () => {
+  it("cover the camp pages there, and never on Localz", () => {
+    for (const path of ["/localz/camps", "/localz/camps/r/abc"]) {
+      expect(isUnmeasured(path, true)).toBe(false);
+      expect(isUnmeasured(path, false)).toBe(true);
+    }
+    expect(isUnmeasured("/localz/food", false)).toBe(true);
+  });
+
+  it("never say which camp someone opened", () => {
+    expect(analyticsPath("/localz/camps/r/abc-123", "?utm_source=flyer&x=1", true)).toBe("/r/:camp?utm_source=flyer");
+    expect(analyticsPath("/localz/camps", "", true)).toBe("/");
+    expect(analyticsPath("/signed-in", "", true)).toBe("/signed-in");
+    expect(analyticsTitle("Lakeside Day Camp · Lake Y · Campz", true)).toBe("Campz");
+    expect(outsideReferrer("https://campz.sitenaut.com/r/abc-123")).toBe("https://campz.sitenaut.com");
+    expect(outsideReferrer("")).toBe("");
   });
 });

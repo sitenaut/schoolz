@@ -1,5 +1,5 @@
 """sites.page_url and what's built from it: where a page's public address is
-before and after Localz moves to its own."""
+before and after Localz and Campz move to their own."""
 
 import dataclasses
 
@@ -7,6 +7,7 @@ import pytest
 
 import database
 import sites
+from models import ResourceService
 from resources.categories import CATEGORIES
 from routers import csp_report, seo
 from services import prerender
@@ -19,8 +20,13 @@ def _prod(monkeypatch):
     monkeypatch.delenv("FRONTEND_INTERNAL_URL", raising=False)
 
 
-def _set_live(monkeypatch, live: bool) -> None:
-    monkeypatch.setitem(sites.SITES, "localz", dataclasses.replace(sites.SITES["localz"], live=live))
+def _set_live(monkeypatch, live: bool, site: str = "localz") -> None:
+    monkeypatch.setitem(sites.SITES, site, dataclasses.replace(sites.SITES[site], live=live))
+
+
+@pytest.fixture(autouse=True)
+def _campz_not_moved(monkeypatch):
+    _set_live(monkeypatch, False, "campz")
 
 
 @pytest.mark.parametrize(
@@ -41,6 +47,60 @@ def test_page_url_before_and_after_the_move(monkeypatch, path, before, after):
     assert sites.page_url(path) == before
     _set_live(monkeypatch, True)
     assert sites.page_url(path) == after
+
+
+@pytest.mark.parametrize(
+    ("path", "before", "after"),
+    [
+        ("/localz/camps", "https://localz.sitenaut.com/camps", "https://campz.sitenaut.com/"),
+        ("/es/localz/camps", "https://localz.sitenaut.com/es/camps", "https://campz.sitenaut.com/es"),
+        ("/localz/camps/r/abc", "https://localz.sitenaut.com/camps/r/abc", "https://campz.sitenaut.com/r/abc"),
+        ("/localz/campsite", "https://localz.sitenaut.com/campsite", "https://localz.sitenaut.com/campsite"),
+        ("/localz/r/abc", "https://localz.sitenaut.com/r/abc", "https://localz.sitenaut.com/r/abc"),
+    ],
+)
+def test_campz_takes_only_the_camp_pages(monkeypatch, path, before, after):
+    _set_live(monkeypatch, True)
+    assert sites.page_url(path) == before
+    _set_live(monkeypatch, True, "campz")
+    assert sites.page_url(path) == after
+
+
+def test_a_camp_has_a_page_of_its_own_once_campz_moves(monkeypatch):
+    _set_live(monkeypatch, True)
+    assert sites.listing_path("abc", is_camp=True) == sites.listing_path("abc", is_camp=False) == "/localz/r/abc"
+    assert sites.camps_site_name() == "Localz"
+    _set_live(monkeypatch, True, "campz")
+    assert sites.page_url(sites.listing_path("abc", is_camp=True)) == "https://campz.sitenaut.com/r/abc"
+    assert sites.page_url(sites.listing_path("abc", is_camp=False)) == "https://localz.sitenaut.com/r/abc"
+    assert sites.camps_site_name() == "Campz"
+
+
+@pytest.mark.anyio
+async def test_the_camps_page_moves_from_localzs_sitemap_to_campzs(monkeypatch):
+    _set_live(monkeypatch, True)
+    async with database.SessionLocal() as db:
+        assert "<loc>" not in (await seo._sitemap_xml(db, "campz")).decode()
+        _set_live(monkeypatch, True, "campz")
+        own = (await seo._sitemap_xml(db, "campz")).decode()
+        localz = (await seo._sitemap_xml(db, "localz")).decode()
+    assert own.count("<loc>") == 1 and "<loc>https://campz.sitenaut.com/<" in own
+    assert "camps" not in localz and "https://localz.sitenaut.com/food<" in localz
+
+
+@pytest.mark.anyio
+async def test_a_crawler_can_be_shown_a_camps_page_on_campz():
+    """nginx asks for campz.sitenaut.com/r/<id> as /localz/camps/r/<id>."""
+    async with database.SessionLocal() as db:
+        camp = ResourceService(source="camps", source_record_id="t-prerender", name="0000 Camp", taxonomy_codes=[],
+                               categories=[], missing_core=[], required_documents=[], languages=[])
+        db.add(camp)
+        await db.commit()
+        camp_id = camp.id
+    assert await prerender._names_something(f"/localz/camps/r/{camp_id}")
+    assert await prerender._names_something(f"/es/localz/camps/r/{camp_id}")
+    for path in ("/localz/camps/r/nope", f"/localz/camps/{camp_id}", f"/localz/camps/camps/r/{camp_id}", "/localz/camps/r"):
+        assert not await prerender._names_something(path)
 
 
 def test_the_local_stack_keeps_localz_under_schoolz(monkeypatch):

@@ -15,13 +15,15 @@ ARG VITE_APP_VERSION=dev
 ARG VITE_FARO_URL=
 # GA4 Measurement ID (public). Empty = analytics off (src/lib/analytics.ts).
 ARG VITE_GA_MEASUREMENT_ID=
+# Campz's own GA4 property, once it is at its own address. Empty = off.
+ARG VITE_GA_CAMPZ_MEASUREMENT_ID=
 # The site's real public origin (src/lib/site.ts) - matches the backend's
 # own PUBLIC_WEB_URL. Needed so canonical/Open Graph tags are still
 # correct when the backend's prerender service renders a page via an
 # internal-only URL (see nginx.conf.template + backend/services/prerender.py).
 ARG VITE_PUBLIC_WEB_URL=http://localhost:5173
-# Sites that answer at their own address, comma-separated ("localz"); links to
-# them go there (src/lib/sites.ts). Set together with LOCALZ_ORIGIN below.
+# Sites that answer at their own address, comma-separated ("localz,campz"); links
+# to them go there (src/lib/sites.ts). Set together with the origins below.
 ARG VITE_LIVE_SITES=
 # Cloudflare Turnstile site key for the /upload bot check (public). Empty =
 # no widget (src/components/BotCheck.tsx).
@@ -33,6 +35,7 @@ ENV VITE_AUTH_MODE=$VITE_AUTH_MODE \
     VITE_APP_VERSION=$VITE_APP_VERSION \
     VITE_FARO_URL=$VITE_FARO_URL \
     VITE_GA_MEASUREMENT_ID=$VITE_GA_MEASUREMENT_ID \
+    VITE_GA_CAMPZ_MEASUREMENT_ID=$VITE_GA_CAMPZ_MEASUREMENT_ID \
     VITE_PUBLIC_WEB_URL=$VITE_PUBLIC_WEB_URL \
     VITE_LIVE_SITES=$VITE_LIVE_SITES \
     VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
@@ -71,10 +74,11 @@ ENV FARO_COLLECTOR_URL=http://127.0.0.1:1
 # schoolz-web sets it to schoolz-api's public hostname (see
 # frontend/fly.toml for why it's the public URL, not an internal one).
 ENV BACKEND_INTERNAL_URL=http://127.0.0.1:1
-# Where Localz lives once it has its own address; empty until then
-# (nginx.conf.template, $moved).
+# Where Localz and Campz live once they have their own address; empty until
+# then (nginx.conf.template, $moved and $camps_moved).
 ENV SCHOOLZ_ORIGIN=http://localhost:5173 \
-    LOCALZ_ORIGIN=
+    LOCALZ_ORIGIN= \
+    CAMPZ_ORIGIN=
 # Docker Engine's embedded DNS server - correct default for local compose.
 # Fly overrides this to its own system resolver (see frontend/fly.toml).
 ENV RESOLVER=127.0.0.11

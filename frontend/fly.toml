@@ -14,10 +14,12 @@ primary_region = "ewr"
     VITE_FARO_URL = "/rum/collect"
     # GA4 Measurement ID (G-XXXXXXXXXX) - public, not a secret. Empty = off.
     VITE_GA_MEASUREMENT_ID = "G-6R2R3K4B9N"
+    # Campz reports to its own property, from the pull request that moves it.
+    VITE_GA_CAMPZ_MEASUREMENT_ID = ""
     VITE_PUBLIC_WEB_URL = "https://schoolz.sitenaut.com"
     # Sites that have moved to their own address (docs/SITES_DESIGN.md). To move
-    # Localz: "localz" here, LOCALZ_ORIGIN below, and `live` in backend/sites.py
-    # (src/lib/sites.test.ts checks the three agree).
+    # Campz: "localz,campz" here, CAMPZ_ORIGIN below, and `live` in
+    # backend/sites.py (src/lib/sites.test.ts checks the three agree).
     VITE_LIVE_SITES = "localz"
     # Cloudflare Turnstile site key for the /upload bot check - public, not a
     # secret (its secret half is TURNSTILE_SECRET_KEY on schoolz-api). Without
@@ -49,6 +51,7 @@ primary_region = "ewr"
   CSP_REPORT_URL = "https://schoolz.sitenaut.com/csp-report"
   SCHOOLZ_ORIGIN = "https://schoolz.sitenaut.com"
   LOCALZ_ORIGIN = "https://localz.sitenaut.com"
+  CAMPZ_ORIGIN = ""
 
 [http_service]
   internal_port = 3000

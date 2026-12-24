@@ -152,6 +152,8 @@ async def _names_something(path: str) -> bool:
     try:
         async with database.SessionLocal() as db:
             if section == "localz":
+                if parts[0] == "camps":  # a camp's page, once Campz has moved
+                    parts = parts[1:]
                 if len(parts) != 2 or parts[0] != "r":
                     return False
                 listing = select(ResourceService.id).where(

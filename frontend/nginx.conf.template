@@ -28,14 +28,17 @@ map $http_user_agent $is_crawler {
 map $host $site {
     default schoolz;
     "~*^localz\." localz;
+    "~*^campz\." campz;
 }
 map $site $site_page {
     default index.html;
     localz localz.html;
+    campz campz.html;
 }
 map $site $site_robots {
     default /robots.txt;
     localz /localz-robots.txt;
+    campz /campz-robots.txt;
 }
 
 # Localz moves with one setting, LOCALZ_ORIGIN. Set, schoolz's /localz pages
@@ -50,6 +53,22 @@ map "${LOCALZ_ORIGIN}|$site:$request_uri" $moved {
     "~^(?<new_home>https?://[^|]+)\|schoolz:(?<lang_a>/(?:es|zh|ko|hi))?/localz(?:/(?<rest_a>[^?]*))?(?:\?.*)?$" $new_home$lang_a/$rest_a;
     "~^\|localz:(?<lang_b>/(?:es|zh|ko|hi)(?=[/?]|$))?(?<rest_b>/[^?]*)?(?:\?.*)?$" ${SCHOOLZ_ORIGIN}$lang_b/localz$rest_b;
 }
+# The camp pages move the same way with CAMPZ_ORIGIN, from wherever they are
+# then: schoolz's /localz/camps, or Localz's /camps. Asked before $moved, so an
+# old schoolz address goes straight there and not by way of Localz. Undone,
+# Campz's address sends people to schoolz's /localz/camps, which knows the rest.
+map "${CAMPZ_ORIGIN}|$site:$request_uri" $camps_moved {
+    default "";
+    "~^(?<camp_home>https?://[^|]+)\|(?:schoolz:(?<lang_f>/(?:es|zh|ko|hi))?/localz|localz:(?<lang_g>/(?:es|zh|ko|hi))?)/camps(?:/(?<rest_f>[^?]*))?(?:\?.*)?$" $camp_home$lang_f$lang_g/$rest_f;
+    "~^\|campz:(?<lang_h>/(?:es|zh|ko|hi)(?=[/?]|$))?(?<rest_h>/[^?]*)?(?:\?.*)?$" ${SCHOOLZ_ORIGIN}$lang_h/localz/camps$rest_h;
+}
+map "$is_crawler:$site:$args" $camps_moved_args {
+    default "";
+    "~^0:(?<from_a>schoolz|localz):$" "?from=$from_a";
+    "~^0:(?<from_b>schoolz|localz):(?<kept_c>.+)$" "?from=$from_b&$kept_c";
+    "~^0:campz:(?<kept_d>.+)$" "?$kept_d";
+}
+
 # "from" tells the visit counter which site sent them, and keeps the address
 # clear of localz.sitenaut.com's old permanent redirect, which some browsers
 # still remember for the plain one. Crawlers get the plain address: robots.txt
@@ -61,13 +80,18 @@ map "$is_crawler:$site:$args" $moved_args {
     "~^0:localz:(?<kept_b>.+)$" "?$kept_b";
 }
 
-# The name the API knows a page by: Localz's /food is /localz/food there.
+# The name the API knows a page by: Localz's /food is /localz/food there, and
+# Campz's / is /localz/camps.
 map "$site:$uri" $page_path {
     default $uri;
     "~^localz:(?<lang_c>/(?:es|zh|ko|hi))/?$" $lang_c/localz;
     "~^localz:(?<lang_d>/(?:es|zh|ko|hi))(?<rest_d>/.+)$" $lang_d/localz$rest_d;
     "localz:/" /localz;
     "~^localz:(?<rest_e>/.+)$" /localz$rest_e;
+    "~^campz:(?<lang_i>/(?:es|zh|ko|hi))/?$" $lang_i/localz/camps;
+    "~^campz:(?<lang_j>/(?:es|zh|ko|hi))(?<rest_j>/.+)$" $lang_j/localz/camps$rest_j;
+    "campz:/" /localz/camps;
+    "~^campz:(?<rest_k>/.+)$" /localz/camps$rest_k;
 }
 
 server {
@@ -230,6 +254,9 @@ server {
         proxy_intercept_errors on;
         error_page 500 502 503 504 = @spa_for_crawler;
 
+        if ($camps_moved) {
+            return 302 $camps_moved$camps_moved_args;
+        }
         if ($moved) {
             return 302 $moved$moved_args;
         }

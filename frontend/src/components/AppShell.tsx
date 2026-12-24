@@ -12,15 +12,15 @@ import { ThemeToggle } from "./ThemeToggle";
 import { useAuth } from "../context/AuthContext";
 import { logoClass } from "../lib/logos";
 import { RIBBON_CHANGE_EVENT, useMySchools } from "../lib/mySchools";
-import { IconBell, IconCalendar, IconDirectory, IconHome, IconInbox, IconLunch, IconPin, IconSchool, IconSearch, IconUsers, IconWrench } from "./icons";
+import { IconBell, IconCalendar, IconDirectory, IconHome, IconInbox, IconLunch, IconPin, IconSchool, IconSearch, IconTent, IconUsers, IconWrench } from "./icons";
 import { useUnreadInbox, useUnreadNotifications } from "../lib/notifications";
 import { CURRENT_LANG, ROUTER_BASENAME } from "../lib/i18n";
-import { gaEvent, gaPageView, gaSetUserProperties, schoolViews, setAnalyticsPausedForPage, setInternalTraffic } from "../lib/analytics";
+import { gaEvent, gaPageView, gaReferrer, gaSetUserProperties, isUnmeasured, schoolViews, setAnalyticsPausedForPage, setInternalTraffic } from "../lib/analytics";
 import { getFaro } from "../lib/telemetry";
 import { trackEvent } from "../lib/track";
 import { LISTING_ROUTE, countVisit, shellCountsVisit, visitSource } from "../lib/visits";
 import { invitePath, loadPendingInvite } from "../lib/pendingInvite";
-import { ON_SCHOOLZ } from "../lib/sites";
+import { HOME, ON_CAMPZ, ON_SCHOOLZ, SITE, SITE_NAME } from "../lib/sites";
 import { useKeyboardViewportReset } from "../lib/keyboardReset";
 import { useSeasons } from "../lib/seasonal";
 import { LOCALZ_CATEGORIES, isLocalzPath } from "../lib/localz";
@@ -35,7 +35,7 @@ const ROUTE_TEMPLATES: [RegExp, string][] = [
   [/^\/invites\/[^/]+$/, "/invites/:token"],
   [/^\/student-invites\/[^/]+$/, "/student-invites/:token"],
   [/^\/seasonal\/[^/]+$/, "/seasonal/:season"],
-  [/^\/localz\/r\/[^/]+$/, LISTING_ROUTE],
+  [/^\/localz(\/camps)?\/r\/[^/]+$/, LISTING_ROUTE],
   [/^\/budgets\/[^/]+$/, "/budgets/:slug"],
 ];
 
@@ -96,6 +96,8 @@ export function AppShell() {
     const root = document.documentElement;
     if (inLocalz) root.dataset.section = "localz";
     else delete root.dataset.section;
+    // Campz is Localz's pages in its own colors.
+    if (ON_CAMPZ) root.dataset.site = SITE;
   }, [inLocalz]);
   // Calendar only, by explicit product call. That page auto-scrolls ~3000px
   // to today's entry, which parks its "Only <school>" bar off the top of the
@@ -192,13 +194,13 @@ export function AppShell() {
   }, []);
   // Nothing about a visit to Localz goes to Google (lib/localz.ts): GA is
   // switched off for as long as a Localz page is on screen, even if an
-  // earlier page in this visit loaded it.
+  // earlier page in this visit loaded it. Campz measures its own.
   useEffect(() => {
-    setAnalyticsPausedForPage(isLocalzPath(pathname));
+    setAnalyticsPausedForPage(isUnmeasured(pathname));
   }, [pathname]);
   useEffect(() => {
     if (((authLoading && !authTimedOut) || schoolsLoading) && !gaHoldExpired) return;
-    if (isLocalzPath(pathname)) return;
+    if (isUnmeasured(pathname)) return;
     const key = pathname + search;
     if (lastGaView.current === key) return;
     const timer = window.setTimeout(() => {
@@ -214,7 +216,7 @@ export function AppShell() {
       // page_view, from inside the same auth hold, so admin traffic is
       // already flagged internal.
       for (const slug of views.slugs) gaEvent("school_view", { school_slug: slug, surface: views.surface });
-      gaFrom.current = window.location.origin + pathname;
+      gaFrom.current = gaReferrer(pathname);
     }, 250);
     return () => window.clearTimeout(timer);
   }, [pathname, search, authLoading, authTimedOut, schoolsLoading, gaHoldExpired, allSchools, activeSchools]);
@@ -267,8 +269,8 @@ export function AppShell() {
     <div className="shell">
       <LanguageOffer />
       <header className="shell-top" ref={headerRef}>
-        <Link to={inLocalz ? "/localz" : "/"} className="brand">
-          {inLocalz ? "localz" : "schoolz"}
+        <Link to={ON_SCHOOLZ && inLocalz ? "/localz" : HOME} className="brand">
+          {(ON_SCHOOLZ && inLocalz ? "Localz" : SITE_NAME[SITE]).toLowerCase()}
         </Link>
         <div className="spacer" />
         {/* A one-tap way into Localz from anywhere in schoolz, in its own
@@ -393,7 +395,26 @@ export function AppShell() {
         </div>
       )}
 
-      {inLocalz ? (
+      {ON_CAMPZ ? (
+        <nav className="shell-nav" aria-label={t("Sections")}>
+          <NavLink to="/" end>
+            <IconSchool />
+            schoolz
+          </NavLink>
+          <NavLink to="/localz/camps" end>
+            <IconTent />
+            {t("Camps")}
+          </NavLink>
+          <NavLink to="/local">
+            <IconCalendar />
+            {t("Events")}
+          </NavLink>
+          <NavLink to="/localz" end>
+            <IconPin />
+            Localz
+          </NavLink>
+        </nav>
+      ) : inLocalz ? (
         <nav className="shell-nav" aria-label={t("Sections")}>
           <NavLink to="/" end>
             <IconSchool />

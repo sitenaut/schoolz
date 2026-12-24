@@ -1,0 +1,14 @@
+{
+  "name": "Campz",
+  "short_name": "Campz",
+  "description": "Summer camps in South Jersey, with ages, dates and prices.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f6f3",
+  "theme_color": "#5a4a9c",
+  "icons": [
+    { "src": "/campz-icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/campz-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/campz-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

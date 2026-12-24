@@ -91,20 +91,35 @@ SITES: dict[str, Site] = {
     )
 }
 
-_LOCALZ_PAGE = re.compile(r"^(/(?:es|zh|ko|hi))?/localz(?=/|$)(.*)$")
+# Where a site's pages sit among the names every page has inside the app and
+# the API, narrowest first: the camp pages are Localz's until Campz takes them.
+# The web app does the same (frontend/src/lib/sites.ts:AREAS).
+_AREAS: tuple[tuple[str, str], ...] = (("campz", "/localz/camps"), ("localz", "/localz"))
+_LANG = re.compile(r"^/(?:es|zh|ko|hi)(?=/|$)")
 
 
-def is_localz_page(path: str) -> bool:
-    """Whether `path` is one of Localz's pages, whatever its language."""
-    return bool(_LOCALZ_PAGE.match(path))
-
-
-def localz_moved() -> bool:
-    """Whether Localz's pages are at its own address. Only ever in prod: the
-    local stack keeps them under /localz unless it is told otherwise."""
+def _moved(key: str) -> bool:
+    """Whether a site's pages are at its own address. Only ever in prod: the
+    local stack keeps them under schoolz unless it is told otherwise."""
     from auth import is_deployed  # auth imports this module
 
-    return is_deployed() and SITES["localz"].live
+    return is_deployed() and SITES[key].live
+
+
+def _placed(path: str) -> tuple[str, str]:
+    """The site a page is on, and its path there."""
+    match = _LANG.match(path)
+    lang = match[0] if match else ""
+    bare = path[len(lang) :]
+    for key, root in _AREAS:
+        if (bare == root or bare.startswith(root + "/")) and _moved(key):
+            return key, lang + bare[len(root) :] or "/"
+    return "schoolz", path
+
+
+def site_of(path: str) -> str:
+    """The site whose address `path` is at ("schoolz", "localz", "campz")."""
+    return _placed(path)[0]
 
 
 def page_url(path: str) -> str:
@@ -112,8 +127,18 @@ def page_url(path: str) -> str:
     a render. Pages keep one name inside the API (`/localz/food`), which is
     also what visits and stored crawler pages are filed under; the web app
     does the same (frontend/src/lib/sites.ts:hrefFor)."""
-    match = _LOCALZ_PAGE.match(path)
-    if match and localz_moved():
-        lang, rest = match[1] or "", match[2]
-        return SITES["localz"].origin + (lang + rest or "/")
-    return os.getenv("PUBLIC_WEB_URL", "http://localhost:5173").rstrip("/") + path
+    key, address = _placed(path)
+    if key != "schoolz":
+        return SITES[key].origin + address
+    return os.getenv("PUBLIC_WEB_URL", "http://localhost:5173").rstrip("/") + address
+
+
+def listing_path(listing_id: str, *, is_camp: bool) -> str:
+    """The page of one Localz listing. A summer camp's is Campz's once Campz
+    has moved, and a name of its own is what says so."""
+    return f"/localz/camps/r/{listing_id}" if is_camp and _moved("campz") else f"/localz/r/{listing_id}"
+
+
+def camps_site_name() -> str:
+    """What to call the site with the camp pages, in an email."""
+    return "Campz" if _moved("campz") else "Localz"

@@ -354,6 +354,12 @@ in-app dashboard, neither of which exists.
 `lib/analytics.ts` only ever loads on the production hostname (`VITE_PUBLIC_WEB_URL`)
 and never for automation (`navigator.webdriver`, which covers the prerender pass).
 
+Campz reports to a property of its own, `VITE_GA_CAMPZ_MEASUREMENT_ID` in the
+same place (empty until Campz is at its own address). Set it up as below, and
+also turn **Enhanced measurement off** (Admin → Data streams → Web →
+`campz.sitenaut.com`): its outbound-click event would report the address of
+the camp someone chose, and Google must never learn that (`docs/SITES_DESIGN.md`).
+
 **One-time GA console setup** (dimensions and filters aren't retroactive):
 1. Admin → Data streams → Web → `schoolz.sitenaut.com`. Copy the Measurement ID.
 2. Admin → Data settings → Data retention: set event data retention (2 or 14 months). Data collection: leave Google signals off.

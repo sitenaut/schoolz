@@ -3621,6 +3621,36 @@ select {
   color: var(--localz-action-ink);
 }
 
+/* ---------------- Campz theme ----------------
+   Localz's pages on campz.sitenaut.com, in dusk violet: AppShell adds
+   data-site="campz" there. The orange stays, for the same things you do.
+   Contrast (WCAG AA): light - white on violet 7.26:1, violet on the page
+   6.73:1; dark - dark ink on lilac 8.32:1, lilac on cards 7.61:1. */
+:root[data-section="localz"][data-site="campz"] {
+  --primary: #5a4a9c;
+  --primary-strong: #43367a;
+  --primary-soft: #ece9f7;
+  --bg: #f8f6f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-section="localz"][data-site="campz"]:not([data-theme="light"]) {
+    --primary: #b5a9ec;
+    --primary-ink: #191430;
+    --primary-strong: #d0c8f5;
+    --primary-soft: #2c2748;
+    --bg: #16151c;
+    --card: #211f2a;
+  }
+}
+:root[data-section="localz"][data-site="campz"][data-theme="dark"] {
+  --primary: #b5a9ec;
+  --primary-ink: #191430;
+  --primary-strong: #d0c8f5;
+  --primary-soft: #2c2748;
+  --bg: #16151c;
+  --card: #211f2a;
+}
+
 /* Localz "What am I eligible for?" (pages/localz/FitButton.tsx, FitNote.tsx).
    A check mark for "For you", neutral for the rest - never red: the match is
    rough, and "not for you" is the message Localz exists to avoid. */

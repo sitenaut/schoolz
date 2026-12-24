@@ -32,6 +32,8 @@ describe("scrubUrl", () => {
     // Localz's own address.
     expect(scrubUrl("https://localz.sitenaut.com/r/7fa184cb-8cb0?x=1")).toBe("https://localz.sitenaut.com/r/:id?x=1");
     expect(scrubUrl("https://localz.sitenaut.com/es/r/7fa184cb-8cb0")).toBe("https://localz.sitenaut.com/es/r/:id");
+    expect(scrubUrl("https://campz.sitenaut.com/r/7fa184cb-8cb0")).toBe("https://campz.sitenaut.com/r/:id");
+    expect(scrubUrl("/localz/camps/r/7fa184cb-8cb0")).toBe("/localz/camps/r/:id");
     expect(scrubUrl("/r/7fa184cb-8cb0")).toBe("/r/:id");
   });
 

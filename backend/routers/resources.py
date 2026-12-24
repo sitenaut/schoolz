@@ -186,6 +186,8 @@ class ResourceSummaryOut(BaseModel):
     # A confidential location (a shelter): no address, town or pin is ever
     # sent; the page says "Location shared after you call".
     location_confidential: bool = False
+    # A summer camp: its page is Campz's (sites.listing_path).
+    is_camp: bool = False
 
 
 class ResourceTypeOut(BaseModel):
@@ -238,9 +240,6 @@ class ResourceDetailOut(ResourceSummaryOut):
     indexable: bool = True
     # Summer camp details (resources/camps.py), for a listing the camp list covers.
     camp: CampDetailOut | None = None
-    # A summer camp, with details or not (another source's listing typed as
-    # one has none): which group the listing page counts its visit in.
-    is_camp: bool = False
     # The state's and NJ 211's own records of this camp, merged into it.
     other_records: list[OtherRecordOut] = []
 
@@ -295,6 +294,7 @@ def _summary(row: ResourceService, eligibility: dict | None = None) -> dict:
         "delivery": row.delivery,
         "signup": row.signup if row.signup and row.signup.get("status") else None,
         "location_confidential": hidden,
+        "is_camp": is_camp(row, None),
         "categories": list(row.categories or []),
         "complete": not row.missing_core,
         "statewide": _is_statewide(row),
@@ -546,7 +546,7 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> 
     criteria = await criteria_for(db, [row])
     camp_details = await db.get(CampDetails, row.id)
     return ResourceDetailOut(
-        **_summary(row, criteria.get(row.id)),
+        **{**_summary(row, criteria.get(row.id)), "is_camp": is_camp(row, camp_details)},
         email=row.email,
         website=row.website,
         postal_code=None if _confidential(row) else row.postal_code,
@@ -576,6 +576,5 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)) -> 
         updated_at=row.updated_at,
         indexable=not childcarenj.is_home_listing(row.source, list(row.taxonomy_codes or [])),
         camp=camp_detail(camp_details),
-        is_camp=is_camp(row, camp_details),
         other_records=await _other_records(db, row),
     )

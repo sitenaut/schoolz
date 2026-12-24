@@ -16,7 +16,7 @@ from resources.categories import CATEGORIES
 from routers.seasonal_guides import today_et
 from services.class_years import CLASS_PAGE_SOURCES, current_grad_years
 from services.response_cache import SingleFlightTTLCache
-from sites import is_localz_page, localz_moved, page_url
+from sites import page_url, site_of
 
 router = APIRouter(tags=["seo"])
 
@@ -82,8 +82,8 @@ def _is_translated(path: str) -> bool:
 
 def _paths_for(site: str, paths: list[str]) -> list[str]:
     """The pages one site's sitemap lists: a sitemap may only name addresses
-    on its own host. Until Localz moves, all of them are schoolz's."""
-    return [p for p in paths if (site == "localz") == (is_localz_page(p) and localz_moved())]
+    on its own host. Until a site moves, its pages are schoolz's or Localz's."""
+    return [p for p in paths if site_of(p) == site]
 
 
 def _variants(path: str) -> list[str]:
@@ -209,7 +209,7 @@ async def _sitemap_xml(db: AsyncSession, site: str = "schoolz") -> bytes:
 
 
 @router.get("/sitemap.xml", include_in_schema=False)
-async def sitemap(site: Literal["schoolz", "localz"] = "schoolz", db: AsyncSession = Depends(get_db)) -> Response:
+async def sitemap(site: Literal["schoolz", "localz", "campz"] = "schoolz", db: AsyncSession = Depends(get_db)) -> Response:
     """`site` is the address it was asked for at (frontend/nginx.conf.template)."""
     if not _SITEMAP.enabled:
         return Response(content=await _sitemap_xml(db, site), media_type="application/xml")

@@ -59,7 +59,7 @@ from services.app_help import app_help
 from services.chat_search_words import STOPWORDS, search_terms
 from services.public_url import check_public_page
 from services.school_today import classify_day, local_date, other_grades_only
-from sites import page_url
+from sites import listing_path, page_url
 
 
 def _env_list(name: str) -> list[str]:
@@ -213,7 +213,7 @@ def _resource_item(r: dict) -> dict:
         "statewide": r.get("statewide") or None,
         "delivery": r.get("delivery"),
         "temporarily_closed": r.get("closure"),
-        "url": page_url(f"/localz/r/{r['id']}"),
+        "url": page_url(listing_path(r["id"], is_camp=bool(r.get("is_camp")))),
     }
     return {k: v for k, v in item.items() if v is not None}
 
