@@ -75,8 +75,7 @@ SITES: dict[str, Site] = {
             key="localz",
             origin="https://localz.sitenaut.com",
             local_origin="http://localz.localhost:5173",
-            # Camp reminders until Campz takes the camp pages (docs/SITES_DESIGN.md, step 3).
-            routes=_COMMON | _SAVED_ANSWERS | _PROVIDER_PORTAL | _CAMP_REMINDERS,
+            routes=_COMMON | _SAVED_ANSWERS | _PROVIDER_PORTAL,
             idle=timedelta(days=90),
             live=True,
         ),
@@ -86,7 +85,7 @@ SITES: dict[str, Site] = {
             local_origin="http://campz.localhost:5173",
             routes=_COMMON | _CAMP_REMINDERS,
             idle=timedelta(days=90),
-            live=False,
+            live=True,
         ),
     )
 }

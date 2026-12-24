@@ -20,6 +20,10 @@ def _prod(monkeypatch):
     monkeypatch.delenv("FRONTEND_INTERNAL_URL", raising=False)
 
 
+# Before any test here switches a site on or off.
+AS_SHIPPED = dict(sites.SITES)
+
+
 def _set_live(monkeypatch, live: bool, site: str = "localz") -> None:
     monkeypatch.setitem(sites.SITES, site, dataclasses.replace(sites.SITES[site], live=live))
 
@@ -157,6 +161,6 @@ def test_a_violation_report_never_says_which_listing_was_open():
 
 
 def test_whichever_live_site_shows_the_camp_pages_can_keep_reminders():
-    """They're Localz's until Campz moves: its sign-in needs them till then."""
-    shows_camps = sites.SITES["campz"] if sites.SITES["campz"].live else sites.SITES["localz"]
+    """Moving Campz back means giving Localz's sign-in the reminders again."""
+    shows_camps = AS_SHIPPED["campz"] if AS_SHIPPED["campz"].live else AS_SHIPPED["localz"]
     assert sites._CAMP_REMINDERS <= shows_camps.routes

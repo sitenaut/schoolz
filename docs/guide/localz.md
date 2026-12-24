@@ -55,9 +55,9 @@ On a kind-of-help page you can narrow the list:
 
 ## Summer camps
 
-Page: https://localz.sitenaut.com/camps (the **Summer camps** tile on the Localz home page and on **Kids & Family**).
+Summer camps have their own site, Campz: https://campz.sitenaut.com. The **Summer camps** tile on the Localz home page and on **Kids & Family** opens it, and old links to the camps page still work.
 
-It lists summer camps in Camden, Burlington and Gloucester counties: day camps, theatre, dance, music, art, sports, STEM, nature, faith and special-needs camps, from township recreation departments, schools, churches, studios and private camps. Set your location as on any Localz page to see the closest first.
+It lists summer camps in Camden, Burlington and Gloucester counties: day camps, theatre, dance, music, art, sports, STEM, nature, faith and special-needs camps, from township recreation departments, schools, churches, studios and private camps. Set your location to see the closest first. Campz keeps its own, so you set it there once even if you've set it on Localz.
 
 - Tap a **Kind of camp** to narrow the list. **Arts** covers theatre, dance, music and visual arts.
 - Pick your **Child's age** to see camps for that age. Camps that don't say an age stay in the list.
@@ -70,8 +70,9 @@ Each camp shows its ages, dates, hours and price, and which summer those are fro
 
 Popular camps fill up on the day registration opens.
 
-1. Sign in, then open a camp's page.
-2. Tap **Remind me when registration opens**.
+1. Press **Sign in** on Campz, then **Continue with schoolz**. It uses your schoolz account, and being signed in to Localz doesn't sign you in here.
+2. Open a camp's page.
+3. Tap **Remind me when registration opens**.
 
 We email you the day before its registration opens, and when it posts next summer's details. Your reminders are listed under **Your camp reminders** on the Summer camps page. To stop one, tap **Reminder on - tap to stop** on the camp's page, or remove it from that list. Reminders are deleted with your account.
 

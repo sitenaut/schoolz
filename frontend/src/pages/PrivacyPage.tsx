@@ -30,16 +30,16 @@ export function PrivacyPage() {
 
       <p>
         schoolz ("we", "us") helps parents and guardians in South Jersey keep up with their kids' schools, and
-        Localz, part of schoolz at its own address (localz.sitenaut.com), helps people find local help with food,
-        housing, health and more. This page covers both. It explains what they store about you, who else sees it, and why. Questions or requests (including to
-        access, correct, or delete your data) can be sent to{" "}
+        two more sites are part of it: Localz (localz.sitenaut.com) helps people find local help with food, housing,
+        health and more, and Campz (campz.sitenaut.com) lists summer camps. This page covers all three. It explains
+        what they store about you, who else sees it, and why. Questions or requests (including to access, correct, or delete your data) can be sent to{" "}
         <a href="mailto:enr@profitnaut.com">enr@profitnaut.com</a>.
       </p>
 
       <h3>You don't need an account to use most of this site</h3>
       <p>
-        Schools, districts, the calendar, newsletters, lunch menus, the staff directory, local events and Localz
-        are public, with no login. Registering is only needed for the optional personal layer: linking your own
+        Schools, districts, the calendar, newsletters, lunch menus, the staff directory, local events, Localz and
+        Campz are public, with no login. Registering is only needed for the optional personal layer: linking your own
         kids, narrowing the calendar to their schools, and Gradez, the page with their assignments and grades.
       </p>
 
@@ -80,19 +80,19 @@ export function PrivacyPage() {
           </tr>
           <tr>
             <td>
-              Your location in Localz: the county, and the ZIP code, area code or rounded point you set it from, and
+              Your location in Localz or Campz: the county, and the ZIP code, area code or rounded point you set it from, and
               how far you want to look
             </td>
             <td>Your browser's local storage</td>
             <td>
-              So Localz shows help that serves where you are. A ZIP code, area code or your device's location is
+              So Localz shows help that serves where you are, and Campz the closest camps. A ZIP code, area code or your device's location is
               turned into a county on your device, using a list of New Jersey ZIP codes built into the site - none
               of them is sent to us or anyone else. Your device's location is requested only if you press "Use my
               current location", and is rounded to about half a mile before it's kept. A search sends only the
               county name and, to list help closest first, a wide box around you (whole half-degrees of latitude
               and longitude, tens of miles across); your device measures the distances itself. What you type into Localz search is sent to us only to find matching listings - in the
-              request body, never in the page address - and we don't save it. Localz pages never load Google
-              Analytics, and nothing about a Localz visit is reported to it. Which listing you open
+              request body, never in the page address - and we don't save it. Localz and Campz pages never load
+              Google Analytics, and nothing about a visit to either is reported to it. Which listing you open
               is stripped from our performance data.
             </td>
           </tr>
@@ -125,11 +125,11 @@ export function PrivacyPage() {
             <td>So turning it off once turns it off on every one of our sites, on this device.</td>
           </tr>
           <tr>
-            <td>Your sign-in to Localz, if you use one</td>
-            <td>A key in your browser's local storage on localz.sitenaut.com</td>
+            <td>Your sign-in to Localz or Campz, if you use one</td>
+            <td>A key in your browser's local storage on that site</td>
             <td>
-              Keeps you signed in to Localz with your schoolz account. It works only for Localz's own features. Sign out
-              of Localz, or of schoolz, to end it.
+              Keeps you signed in there with your schoolz account. Each site has its own, which works only for that
+              site's features. Sign out of the site, or of schoolz, to end it.
             </td>
           </tr>
           <tr>
@@ -165,7 +165,7 @@ export function PrivacyPage() {
               The request addresses in it name the schools you picked, what you search for on the Calendar, Local
               events and Directory pages, and the rounded point Local events searches from. Our server's own record
               of each request goes there too, with your account's number if you're signed in (never your name or
-              email). Login tokens, invite links, which Localz listing you opened, and other sensitive URL content
+              email). Login tokens, invite links, which Localz listing or camp you opened, and other sensitive URL content
               are stripped before your browser sends anything. Gradez, the page with your child's schoolwork, sends
               nothing from your browser (our server still records its requests).
             </td>
@@ -203,7 +203,7 @@ export function PrivacyPage() {
               views are reported only by its section ("account", "family"), never with anything on them. Every
               event, a button pressed included, carries the same cleaned-up address as the page views: the page's
               path and any utm_ campaign tags, never anything else after the "?" in the address, an invite link or
-              a Localz listing. Localz pages and Gradez report nothing to Google Analytics. You can{" "}
+              a Localz listing. Localz, Campz and Gradez report nothing to Google Analytics. You can{" "}
               <button
                 type="button"
                 className="linklike"
@@ -245,7 +245,7 @@ export function PrivacyPage() {
           </tr>
           <tr>
             <td>
-              Your sign-ins to our other sites, such as Localz: which site, the kind of device (like "iPhone"), when you
+              Your sign-ins to our other sites, such as Localz and Campz: which site, the kind of device (like "iPhone"), when you
               signed in and when it was last used
             </td>
             <td>Our database</td>
@@ -314,7 +314,7 @@ export function PrivacyPage() {
             </td>
           </tr>
           <tr>
-            <td>Summer camp reminders: which camps you asked Localz to remind you about, and when</td>
+            <td>Summer camp reminders: which camps you asked us to remind you about, and when</td>
             <td>Our database</td>
             <td>
               Only if you press "Remind me when registration opens" on a camp while signed in. We use it only to
