@@ -25,6 +25,7 @@ export function TaskModal({
   onToggle: (item: TodoItem, done: boolean) => void;
   courseNames: CourseNameOverrides;
 }) {
+  const materials = item.materials ?? [];
   // Graded work's own points_possible is the more authoritative figure
   // when both exist (Genesis's real gradebook value); the detail-page
   // figure is what's available before anything is graded at all.
@@ -51,6 +52,13 @@ export function TaskModal({
           reason it doesn't happen is that writing the email is itself the
           barrier - so this writes it. */}
       {!item.done && <AskTeacher item={item} kinds={helpKinds} onAskTeacher={onAskTeacher} />}
+
+      {item.instructions && (
+        <section className="gz-sheet-row">
+          <h3>Instructions</h3>
+          <p className="gz-sheet-instructions">{item.instructions}</p>
+        </section>
+      )}
 
       {item.late_credit?.is_late && <LateNote credit={item.late_credit} />}
 
@@ -82,18 +90,27 @@ export function TaskModal({
         </section>
       )}
 
-      {item.link && (
+      {(item.link || materials.length > 0) && (
         <section className="gz-sheet-row">
           <h3>Attachments</h3>
-          <p>
-            <a
-              href={item.link.startsWith("http") ? item.link : `https://classroom.google.com${item.link}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open in Classroom
-            </a>
-          </p>
+          {materials.length > 0 && (
+            <ul className="gz-sheet-materials">
+              {materials.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          )}
+          {item.link && (
+            <p>
+              <a
+                href={item.link.startsWith("http") ? item.link : `https://classroom.google.com${item.link}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open in Classroom
+              </a>
+            </p>
+          )}
         </section>
       )}
 

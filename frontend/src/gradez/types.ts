@@ -123,6 +123,11 @@ export type TodoItem = {
   // this item is otherwise built from - null means "not captured yet",
   // never "worth zero".
   points_possible: number | null;
+  // From the same page: the teacher's own words, and the names (never
+  // links) of what is attached.
+  // Optional: an API a deploy behind this page doesn't send them.
+  instructions?: string | null;
+  materials?: string[];
   teacher_name: string | null;
   teacher_emails: string[];
   link: string | null;
