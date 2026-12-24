@@ -80,6 +80,8 @@ export type ResourceDetail = ResourceSummary & {
   camp?: CampDetail | null;
   /** A summer camp, with `camp` details or without (another source's camp has none). */
   is_camp?: boolean;
+  /** The state's and NJ 211's own records of this camp, merged into it. */
+  other_records?: { source: string; name: string; description: string | null; source_url: string | null }[];
 };
 
 export type ResourceCategoryCount = { key: string; label: string; count: number };

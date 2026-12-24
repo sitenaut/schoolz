@@ -98,6 +98,12 @@ def test_the_bundled_camp_list_is_clean():
             assert url is None or url.startswith(("http://", "https://"))
         email = camps.listing_fields(r, d)["email"]
         assert email is None or not camps._FREE_MAIL.search(email)
+    named = [ref for r in records for ref in r.get("merges") or []]
+    assert len(named) == len(set(named)), "a listing can be merged into one camp only"
+    for ref in named:
+        source, _, record_id = ref.partition(":")
+        assert source in ("camps", "childcarenj", "nj211") and record_id
+        assert not (source == "camps" and record_id in keys), f"{record_id} is still on the list"
 
 
 # ---- import -----------------------------------------------------------------------------
@@ -129,25 +135,119 @@ async def test_an_unconfirmed_program_claims_no_confirmation_date_and_no_persona
     assert row.email is None
 
 
-async def test_a_camp_another_source_lists_gets_the_details_and_keeps_its_own_fields():
+async def _other_listing(**overrides) -> str:
     tag = uuid.uuid4().hex[:8]
+    fields = {
+        "source": "childcarenj", "source_record_id": f"t-{tag}", "name": f"0000 State Camp {tag}",
+        "organization_name": f"0000 State Camp {tag}", "city": "Cherry Hill", "postal_code": "08002",
+        "description": "Licensed youth camp. Ages: preschoolers. Accepts state child care assistance (CCAP).",
+        "taxonomy_codes": [camps.CAMP_CODE], "taxonomy_names": ["Summer Camps"], "categories": ["kids-family"],
+        "missing_core": [], "required_documents": [], "languages": [], **overrides,
+    }
     async with database.SessionLocal() as db:
-        theirs = ResourceService(
-            source="childcarenj", source_record_id=f"t-{tag}", name=f"0000 Sunny Camp {tag}",
-            organization_name=f"0000 Sunny Camp {tag}", city="Cherry Hill", postal_code="08002",
-            phone="856-555-0199", taxonomy_codes=[camps.CAMP_CODE], taxonomy_names=["Summer Camps"],
-            categories=["kids-family"], missing_core=[], required_documents=[], languages=[],
-        )
-        db.add(theirs)
+        row = ResourceService(**fields)
+        db.add(row)
         await db.commit()
-        theirs_id = theirs.id
-    record = _record(organization=f"0000 Sunny Camp {tag}", program_name=None, phone="609-555-0000")
-    summary = await _load([record])
-    assert summary["matched"] == 1
+        return row.id
+
+
+async def _ref(listing_id: str) -> str:
+    row = await _listing(listing_id)
+    return f"{row.source}:{row.source_record_id}"
+
+
+async def test_a_listing_the_record_names_is_merged_into_the_camp():
+    theirs = await _other_listing(phone="856-555-0199")
+    record = _record(merges=[await _ref(theirs)])
+    assert (await _load([record]))["merged"] == 1
     d = await _details(record["key"])
-    assert d.resource_service_id == theirs_id
-    row = await _listing(theirs_id)
-    assert row.source == "childcarenj" and row.phone == "856-555-0199"
+    assert d is not None and d.resource_service_id != theirs
+    merged = await _listing(theirs)
+    assert (merged.status, merged.merged_into_id) == ("merged", d.resource_service_id)
+    # Its own page answers with the camp, which quotes the state's record.
+    async with _client() as client:
+        body = (await client.get(f"/resources/{theirs}")).json()
+        assert body["id"] == d.resource_service_id and body["name"] == record["program_name"]
+        assert [(o["source"], o["name"]) for o in body["other_records"]] == [("childcarenj", merged.name)]
+        assert body["other_records"][0]["description"] == "Licensed youth camp. Accepts state child care assistance (CCAP)."
+        assert body["other_records"][0]["source_url"]
+        ids = [i["id"] for i in (await client.post("/camps/search", json={"box": BOX})).json()["items"]]
+    assert d.resource_service_id in ids and theirs not in ids
+    # Nothing to do on the next load.
+    again = await _load([record])
+    assert (again["unchanged"], again["merged"], again["unmerged"]) == (1, 0, 0)
+
+
+async def test_a_record_the_source_stopped_listing_is_not_quoted():
+    theirs = await _other_listing(last_seen_at=datetime.now(UTC) - timedelta(days=60))
+    record = _record(merges=[await _ref(theirs)])
+    await _load([record])
+    async with _client() as client:
+        assert (await client.get(f"/resources/{theirs}")).json()["other_records"] == []
+
+
+async def test_one_of_our_duplicates_is_merged_and_its_reminders_move():
+    kept, dropped = _record(), _record()
+    await _load([kept, dropped])
+    old = await _details(dropped["key"])
+    async with _client() as client:
+        _, _, headers = await _register(client)
+        assert (await client.put(f"/camps/reminders/{old.resource_service_id}", headers=headers)).status_code == 204
+    await _load([{**kept, "merges": [f"camps:{dropped['key']}"]}])
+    new = await _details(kept["key"])
+    assert await _details(dropped["key"]) is None
+    gone = await _listing(old.resource_service_id)
+    assert (gone.status, gone.merged_into_id) == ("merged", new.resource_service_id)
+    async with database.SessionLocal() as db:
+        moved = select(CampReminder.resource_service_id).where(
+            CampReminder.resource_service_id.in_([old.resource_service_id, new.resource_service_id])
+        )
+        assert (await db.execute(moved)).scalars().all() == [new.resource_service_id]
+
+
+async def test_a_listing_no_longer_named_goes_back_to_its_source():
+    theirs = await _other_listing()
+    record = _record(merges=[await _ref(theirs)])
+    await _load([record])
+    assert (await _load([{**record, "merges": []}]))["unmerged"] == 1
+    row = await _listing(theirs)
+    assert (row.status, row.merged_into_id) == ("active", None)
+
+
+async def test_a_listing_its_provider_keeps_or_a_reviewer_hid_is_never_merged():
+    claimed = await _other_listing(provider_owned_fields=["phone"])
+    hidden = await _other_listing(status="hidden")
+    record = _record(merges=[await _ref(claimed), await _ref(hidden)])
+    summary = await _load([record])
+    assert summary["merged"] == 0 and summary["merge_skipped"] == [await _ref(claimed)]
+    assert (await _listing(claimed)).status == "active" and (await _listing(hidden)).status == "hidden"
+
+
+async def test_details_once_put_on_another_sources_listing_move_to_our_own():
+    """The first loader attached a record to a listing with a matching name."""
+    theirs = await _other_listing()
+    record = _record()
+    async with database.SessionLocal() as db:
+        details = CampDetails(resource_service_id=theirs, source_key=record["key"])
+        details.assign(camps.details(record))
+        details.content_hash = camps.record_hash(record)
+        db.add(details)
+        await db.commit()
+    await _load([record])
+    d = await _details(record["key"])
+    assert d is not None and d.resource_service_id != theirs
+    assert (await _listing(d.resource_service_id)).source == camps.SOURCE
+    assert (await _listing(theirs)).status == "active"
+
+
+async def test_a_look_alike_is_reported_and_left_alone():
+    tag = uuid.uuid4().hex[:8]
+    alike = await _other_listing(name=f"0000 Sunny Camp {tag}", organization_name=f"0000 Sunny Camp {tag}")
+    record = _record(organization=f"0000 Sunny Camp {tag}", program_name="Summer Camp")
+    summary = await _load([record])
+    ref = await _ref(alike)
+    assert any(ref in line and record["key"] in line for line in summary["possible_duplicates"])
+    assert (await _listing(alike)).status == "active"
 
 
 def test_names_match_without_asides_or_on_their_first_words():
@@ -156,21 +256,8 @@ def test_names_match_without_asides_or_on_their_first_words():
     assert camps._same_name(camps._keys("Deptford Eventure Center"), camps._keys("Deptford Eventure Center-Camp Eventure"))
     assert not camps._same_name(camps._keys("YMCA"), camps._keys("YMCA Camp Ockanickon"))
     assert not camps._same_name(camps._keys("Life Time Mount Laurel"), camps._keys("Life Time Fitness Camp"))
-
-
-async def test_a_same_name_camp_in_another_town_is_not_matched():
-    tag = uuid.uuid4().hex[:8]
-    async with database.SessionLocal() as db:
-        db.add(ResourceService(
-            source="childcarenj", source_record_id=f"t-{tag}", name=f"0000 Twin Camp {tag}", city="Vineland",
-            postal_code="08360", taxonomy_codes=[camps.CAMP_CODE], categories=["kids-family"], missing_core=[],
-            required_documents=[], languages=[],
-        ))
-        await db.commit()
-    record = _record(organization=f"0000 Twin Camp {tag}", program_name=None)
-    summary = await _load([record])
-    assert summary["matched"] == 0 and summary["new"] == 1
-    assert (await _listing((await _details(record["key"])).resource_service_id)).source == camps.SOURCE
+    # A name any camp could have says nothing.
+    assert not camps._same_name(camps._keys("Summer Camp"), camps._keys("Summer Camp - Barrington"))
 
 
 async def test_loading_again_skips_unchanged_and_updates_changed():

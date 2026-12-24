@@ -577,14 +577,25 @@ posts the next, and signed-in people can ask for a reminder.
   per county and subject by headless Claude workers in December 2026 and
   then rewritten for parents (one town, numbers, a one-line summary, no
   research remarks). Nothing in the app fetches a camp's page. The weekly
-  `resources.camps` job loads the file: a program ChildCareNJ or NJ 211
-  already lists as a camp (same name and same town or ZIP) gets its details
-  attached and keeps that source's fields; anything else becomes a
-  `source="camps"` listing written through `ownership.apply_source_fields`.
+  `resources.camps` job loads the file: every program is a `source="camps"`
+  listing, written through `ownership.apply_source_fields`.
   The file is the whole list, so a program that leaves it is retired. An
   unchanged program is skipped by hash (bump `camps.NORMALIZE_VERSION` when
   the mapping changes). **Take a camp down with Hide, not Delete**: a deleted
   listing comes back on the next load.
+- **One camp, one listing.** A record's `merges` names every other listing of
+  the same camp as `<source>:<source_record_id>`: ChildCareNJ's or NJ 211's,
+  or one of ours under a key that left the list. Those get status `merged`
+  and `merged_into_id` (migration 0164): off every public surface, left alone
+  by their source's refresh, and their page opens the camp's. The camp's page
+  quotes the state's record (licensed, takes child care assistance) with its
+  link. Take a name out of `merges` and that listing comes back. A listing a
+  provider keeps, or a reviewer hid, is never merged.
+  - Only `merges` merges. Matching by name put four camps' details on another
+    program's listing (a YMCA has several camps at one address), so a look-alike
+    is only reported, in the run's `possible_duplicates`.
+  - **A new research export must carry `merges` over**, or the duplicates
+    come back. Researching by county finds the same camp several times.
 - **Freshness:** most camps post next summer between January and March. The
   list is updated by researching again and shipping a new file; until then
   each card says which summer its details are from (`season_year`), and the
