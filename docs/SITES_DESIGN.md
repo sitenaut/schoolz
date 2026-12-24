@@ -107,17 +107,24 @@ stays on schoolz, behind two-step sign-in.
 2. **The API enforces it.** Once Gradez moves, schoolwork routes accept only
    a Gradez key, or a Backpack Capture key for sending pages. An ordinary
    schoolz sign-in is refused, so a stolen one can't read grades.
+   **One named exception: the family feed** (`GET /family/feed`, `szf_` keys,
+   `docs/FAMILY_FEED.md`). An app a family connected, such as billz, still
+   gets assignments, instructions, materials and grades there. As today, a
+   feed key can do nothing else except disconnect itself.
 3. **No side doors.** These reach the same records and change in the same PR:
    - **My family** shows homework counts and a class under 50%
      (`routers/family.py`). Those move to Gradez. Managing children stays.
    - **The assistant** reads schoolwork for a signed-in parent
      (`services/chatbot_personal.py`). Those tools work only on Gradez; on
      schoolz it links there.
-   - **Guardian invites, student logins and connecting Backpack Capture**
-     each hand someone access to a child, so each asks for the same
-     confirmation.
+   - **Guardian invites, student logins, connecting Backpack Capture and
+     connecting an app to the family feed** each hand someone or something
+     access to a child, so each asks for the same confirmation.
 4. **No analytics on the whole site**, which replaces today's rule that
    Gradez is only entered by a page load.
+
+Proposed, not decided: family feed connections made before the move keep
+working, with no need to connect again.
 
 Limit: for someone who uses Google and is already signed in to it, confirming
 can be a single tap. It stops a stolen schoolz sign-in, not a person holding
@@ -240,6 +247,12 @@ that doesn't list it (generated from `tests/snapshots/route_gates.txt`, so a
 new route is covered by default), a code works once and only with its own
 verifier, and signing out of schoolz ends every site sign-in.
 
+Proposed for step 5: a family feed key still gets schoolwork from
+`GET /family/feed`, and a Backpack Capture key can still use `GET /students`,
+`POST /bucket3/import` and `POST /students/{id}/bucket3/capture-status`. The
+iPhone version calls `GET /students` before every start, so losing it would
+stop phone updates.
+
 **Outside the repo:** DNS records and certificates for each address, the
 Cloudflare rule in step 0, a Search Console entry per public site, and a
 Google Analytics property each for Campz and Eventz.
@@ -250,3 +263,6 @@ Google Analytics property each for Campz and Eventz.
 2. **Homework counts and low grades on My family** move to Gradez.
 3. **The assistant** answers grade questions only on Gradez.
 4. **A Gradez sign-in** lasts 30 days.
+5. **The family feed** keeps carrying schoolwork after Gradez moves, and
+   connecting an app to it asks for the same confirmation as connecting
+   Backpack Capture.
