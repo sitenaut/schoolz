@@ -3184,7 +3184,9 @@ class AppSetting(Base):
     """Small admin-editable runtime settings, one JSON value per key - so a
     switch like which model the chatbot runs on is a click in /admin, not an
     env var and a redeploy. Read through a short in-process cache by the code
-    that owns each key (e.g. services/chat_settings.py for "chatbot")."""
+    that owns each key (e.g. services/chat_settings.py for "chatbot"). Also the
+    odd fact a job must remember across deploys
+    (services/digitalsports.py:REFUSAL_KEY)."""
 
     __tablename__ = "app_settings"
 
