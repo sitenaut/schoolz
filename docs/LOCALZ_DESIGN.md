@@ -559,9 +559,9 @@ day without one).
 
 ## Summer camps
 
-`/localz/camps`: summer camps in Camden, Burlington and Gloucester counties,
-with what parents compare them by. Owner decisions: they live in Localz (not
-a separate schoolz page), every researched program is published with the
+`campz.sitenaut.com` (`/localz/camps` inside the app, `docs/SITES_DESIGN.md`):
+summer camps in Camden, Burlington and Gloucester counties, with what parents
+compare them by. Owner decisions: they have their own site, every researched program is published with the
 unconfirmed ones labelled, last summer's details show labelled until a camp
 posts the next, and signed-in people can ask for a reminder.
 

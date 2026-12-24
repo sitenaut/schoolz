@@ -12,7 +12,7 @@ works only for that site's features.
 |---|---|---|---|
 | schoolz | `schoolz.sitenaut.com` | the main site | the account itself, My family, admin |
 | Localz | `localz.sitenaut.com` | there | saved answers, a provider's own listings |
-| Campz | `campz.sitenaut.com` | `/localz/camps` | camp reminders |
+| Campz | `campz.sitenaut.com` | there | camp reminders |
 | Eventz | `eventz.sitenaut.com` | `/local` | nothing: it has no Sign in button |
 | Gradez | `gradez.sitenaut.com` | `/gradez` | everything on it |
 
@@ -186,13 +186,17 @@ the narrowest site that has moved: Campz, else Localz, else schoolz.
   sends itself on: nginx can't tell, so it can't redirect.
 - **Its look:** Localz's pages in violet (`data-site="campz"`), with a menu of
   its own and without the crisis lines and Quick exit.
-- **Its analytics** wait for a measurement ID, `VITE_GA_CAMPZ_MEASUREMENT_ID`.
+- **It loads no analytics yet**: that waits for a measurement ID,
+  `VITE_GA_CAMPZ_MEASUREMENT_ID`.
 
-The switch, in one PR: `live` for `campz` in `backend/sites.py`,
-`VITE_LIVE_SITES = "localz,campz"`, `CAMPZ_ORIGIN` and the measurement ID in
-`frontend/fly.toml`. In the same PR: take `_CAMP_REMINDERS` off Localz's
-routes, and change the privacy page, guide and visit report. In Google
-Analytics, turn **Enhanced measurement off** for Campz's property: its
+It is switched on in the same three places as Localz. Undoing that also has to
+put `_CAMP_REMINDERS` back on Localz's routes (`backend/sites.py`), or nobody
+could set a reminder there; a test checks.
+
+**Still to do, once there is a measurement ID**, in one PR: set it in
+`frontend/fly.toml`, say on the privacy page what Campz reports, and give
+schoolz's own Google cookie `cookie_domain: "none"` (see "Analytics"). In
+Google Analytics, turn **Enhanced measurement off** for Campz's property: its
 outbound-click event would send the address of the camp someone chose.
 
 ### Old addresses
@@ -223,14 +227,14 @@ Gradez.
 - **Campz and Eventz are inside the Localz promise today**: the privacy page
   says nothing about a Localz visit reaches Google, and `isLocalzPath` covers
   `/localz/camps` and `/local`. Analytics starts on each only on its new
-  address, in the PR that moves it, with the privacy page changed in that PR.
+  address, with the privacy page changed in the same PR.
 - **Google never learns which camp someone opened.** A camp's page is
   reported as `/r/:camp`, as our own counter does.
 - **Each site's Google cookie is its own** (`cookie_domain: "none"`). By
   default gtag sets it for all of `sitenaut.com`, which would tie one
   person's visits together across sites and send the cookie to Localz and
   Gradez too. Campz's is set that way; schoolz's still has to change, in the
-  PR that moves Campz.
+  PR that turns on Campz's analytics.
 - **Turning analytics off covers every site.** The opt-out is a small cookie
   shared by `sitenaut.com` that holds only that choice
   (`lib/analytics.ts:writeOptOutCookie`). It shipped before Campz moved, so a
@@ -260,7 +264,7 @@ Each step ships alone and can be undone alone.
 | 0 | Cloudflare: the Localz redirect becomes a 302 | the live address answers 302 |
 | 1 (built) | Sign-in handoff, site keys, the list in Account → Security. Each site stays off in prod (`live` in `backend/sites.py`) until its own step | tests show each key is refused outside its own list |
 | 2 (built) | Site switching, and Localz on its own address | old links land, old visitors don't loop |
-| 3 (built, switched off) | Campz, after the duplicate camps are merged | reminders work from Campz |
+| 3 (built) | Campz, after the duplicate camps are merged | reminders work from Campz |
 | 4 | Eventz | `/local` lands there |
 | 5 | Gradez, with the confirmation and every side door closed | a schoolz sign-in is refused on all schoolwork routes |
 
